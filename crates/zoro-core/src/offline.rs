@@ -5,6 +5,23 @@ use crate::{Event, Run, RunError, State};
 mod approval;
 pub use approval::{ApprovalError, Decision, EditRequest};
 
+/// Per-turn input ceilings for the two scripted participants, in UTF-8 bytes.
+#[derive(Debug, Clone, Copy)]
+pub struct ContextLimits {
+    pub planner: usize,
+    pub reviewer: usize,
+}
+
+fn check_input(input: &str, limit: usize) -> Result<(), HandoffError> {
+    if input.len() > limit {
+        return Err(HandoffError::OverBudget {
+            required: input.len(),
+            limit,
+        });
+    }
+    Ok(())
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum HandoffError {
     PlannerNotReady(State),
@@ -24,6 +41,7 @@ pub struct Review {
 #[derive(Debug)]
 pub struct Demo {
     planner: Run,
+    reviewer_limit: usize,
     proposal: String,
     remaining: std::slice::Iter<'static, &'static str>,
     log_lines: usize,
@@ -49,10 +67,29 @@ pub enum Chunk {
 }
 
 impl Demo {
+    /// Compatibility entry point for fixtures with only a per-call review limit.
     pub fn start(log_lines: usize) -> Result<Self, RunError> {
+        Self::start_planner(log_lines, usize::MAX)
+    }
+
+    /// Validate the complete request before creating a planner run.
+    pub fn start_with_limits(
+        log_lines: usize,
+        limits: ContextLimits,
+    ) -> Result<Self, HandoffError> {
+        check_input(Self::planner_input(), limits.planner)?;
+        Self::start_planner(log_lines, limits.reviewer).map_err(HandoffError::Lifecycle)
+    }
+
+    pub fn planner_input() -> &'static str {
+        REQUEST
+    }
+
+    fn start_planner(log_lines: usize, reviewer_limit: usize) -> Result<Self, RunError> {
         let planner = Run::replay(&[Event::Enqueue, Event::Start])?;
         Ok(Self {
             planner,
+            reviewer_limit,
             proposal: String::new(),
             remaining: PARTS.iter(),
             log_lines,
@@ -137,19 +174,21 @@ impl Demo {
         text
     }
 
-    /// A retry returns the same review. A rejected dispatch creates no run.
-    pub fn handoff(&mut self, limit: usize) -> Result<&Review, HandoffError> {
+    /// Inspect exactly what would be sent, without creating a reviewer.
+    /// A caller can tighten the configured ceiling but cannot raise it.
+    pub fn review_input(&self, limit: usize) -> Result<String, HandoffError> {
         let state = self.planner.state();
         if state != State::Completed {
             return Err(HandoffError::PlannerNotReady(state));
         }
         let input = format!("{REQUEST}{}{REFERENCE}", self.proposal);
-        if input.len() > limit {
-            return Err(HandoffError::OverBudget {
-                required: input.len(),
-                limit,
-            });
-        }
+        check_input(&input, limit.min(self.reviewer_limit))?;
+        Ok(input)
+    }
+
+    /// A retry returns the same review. A rejected dispatch creates no run.
+    pub fn handoff(&mut self, limit: usize) -> Result<&Review, HandoffError> {
+        let input = self.review_input(limit)?;
         match &mut self.review {
             Some(review) => Ok(review),
             slot @ None => {
@@ -174,4 +213,21 @@ fn scripted_review(input: String) -> Result<Review, RunError> {
         reply: "Two writers can pass the check. Enforce uniqueness at insert time.",
         run,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn budget_counts_utf8_bytes() {
+        assert_eq!(
+            check_input("á", 1),
+            Err(HandoffError::OverBudget {
+                required: 2,
+                limit: 1
+            })
+        );
+        assert!(check_input("á", 2).is_ok());
+    }
 }
