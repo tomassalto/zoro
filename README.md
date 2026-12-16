@@ -10,7 +10,7 @@ The Rust library models approvals, cancellation and replay. A scripted example p
 
 ## Try the core
 
-With stable Rust and the native build tools installed, run `cargo test --workspace --frozen` from the repository root. The tests use the standard library and require no provider account or API key. See [Contributing](CONTRIBUTING.md) for the full checks.
+With stable Rust and the native build tools installed, run `cargo fetch --locked` once from the repository root. Then run `cargo test --workspace --frozen` offline. The core uses only the standard library. The storage tests compile bundled SQLite and reopen a temporary database with synthetic data. No provider account or API key is required. See [Contributing](CONTRIBUTING.md) for the full checks.
 
 Run `cargo run -p zoro-core --example handoff --frozen` to inspect the exact input of a simulated reviewer. The example compares UTF-8 byte counts as a private log grows. See [context measurement](docs/architecture/context.md) for scope and limitations.
 
