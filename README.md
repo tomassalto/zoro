@@ -14,6 +14,8 @@ With stable Rust and the native build tools installed, run `cargo test --workspa
 
 Run `cargo run -p zoro-core --example handoff --frozen` to inspect the exact input of a simulated reviewer. The example compares UTF-8 byte counts as a private log grows. See [context measurement](docs/architecture/context.md) for scope and limitations.
 
+Run `cargo run -p zoro-core --example approval --frozen` for three scripted decisions. Each uses a fresh conversation. The SQL preview is text only and is never executed.
+
 ## A conversation worth testing
 
 > Ask Devin to propose a fix. Have Codex review it. Stop before changing files.
