@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/zoro-core", "crates/zoro-store"]
+members = ["crates/zoro-core", "crates/zoro-runtime", "crates/zoro-store"]
 resolver = "3"
 
 [workspace.package]

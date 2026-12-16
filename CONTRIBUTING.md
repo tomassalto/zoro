@@ -31,3 +31,9 @@ The [Windows workflow](.github/workflows/rust.yml) runs these checks on pull req
 As adapters and storage arrive, add deterministic provider contracts, malformed output, crash recovery and migration fixtures. Keep paid integration tests opt-in and isolated from contributor builds.
 
 Record manual accessibility checks and benchmark environment details separately. A passing unit suite cannot establish screen reader usability or performance on target hardware.
+
+## Windows application control
+
+If Cargo reports OS error 4551 before a test starts, match its timestamp and executable path with event 3077 in Event Viewer under Microsoft → Windows → CodeIntegrity → Operational. Check the policy name in the event details. A compiler error loading a procedural macro can also be related if there is a matching DLL event. A compiler error alone is insufficient evidence.
+
+Record the affected target and profile as blocked. Verify the revision in Windows CI and report local checks separately. Keep protections enabled and remove private paths from shared reports. See [Microsoft Smart App Control](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/smart-app-control).

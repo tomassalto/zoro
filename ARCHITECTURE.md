@@ -19,6 +19,14 @@ The adapter borrows the selected text and returns an owned reply or a typed erro
 
 This synchronous interface is for trusted offline code. It cannot sandbox Rust implementations, interrupt blocking calls or authenticate remote providers. Live adapters will need session identity, capability checks, bounded event delivery and cancellation before use. Run `cargo test --release --frozen -p zoro-core --test provider` and `cargo test --release --frozen -p zoro-store --test selected`.
 
+## Offline planner concurrency
+
+`zoro-runtime` depends on Tokio and `zoro-core`. Each `PlannerStream` moves a running demo into its own task. Before advancing, the producer [reserves a channel slot](https://docs.rs/tokio/latest/tokio/sync/mpsc/struct.Sender.html#method.reserve). Capacity one bounds unread output to one chunk per task. It does not bound the transcript or task count.
+
+`finish` drains remaining output. `cancel` [closes the receiver](https://docs.rs/tokio/latest/tokio/sync/mpsc/struct.Receiver.html#method.close) and waits for the worker to return the demo. An unread chunk can remain in the transcript. Completion wins if the worker already finished. Dropping a stream closes the channel without waiting for acknowledgement.
+
+This covers cooperative offline work only. No external process or remote job is stopped. Run `cargo test -p zoro-runtime --release --frozen` for ordering, backpressure and cancellation tests.
+
 ## A review turn
 
 1. Resolve the conversation, active task, recipient session and remaining turn budget.
