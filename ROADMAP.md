@@ -1,6 +1,6 @@
 # Roadmap and decision gates
 
-**Current phase — offline core.** A scripted handoff connects two in-memory runs. The next step is to stream the proposal and test cancellation mid-response. Provider experiments outside Zoro do not establish application support.
+**Current phase — offline core.** A scripted planner streams proposal text and local log lines to a caller one step at a time. Only a completed proposal can reach the reviewer. The next step is an approval preview with no filesystem effects. Provider experiments outside Zoro do not establish application support.
 
 | Gate | Smallest useful check after approval | Decision |
 | --- | --- | --- |
