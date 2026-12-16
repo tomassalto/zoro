@@ -29,5 +29,7 @@ jobs:
         run: cargo clippy --workspace --all-targets --frozen -- -D warnings
       - name: Test workspace
         run: cargo test --workspace --frozen
+      - name: Check synthetic context comparison invariants
+        run: cargo test -p zoro-core --example context_bench --frozen
       - name: Build release
         run: cargo build --workspace --release --frozen

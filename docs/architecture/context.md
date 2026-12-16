@@ -51,6 +51,24 @@ Run `cargo run -p zoro-core --example handoff --frozen`. The local transcript be
 
 These are fixture measurements. The reply is scripted. This checks exclusion and payload size, not token savings, model behavior, session isolation or costs. In live adapters, keep [Codex usage events](https://developers.openai.com/codex/app-server/) and optional [ACP usage updates](https://agentclientprotocol.com/protocol/prompt-turn) separate from local byte counts.
 
-### Planned comparison
+### Reproduce the comparison
 
-Replay identical synthetic conversations against full history, a recent-message window and task-based selection. Include a late correction, superseded decision, unrelated private log and an old pinned rule. Compare outbound bytes, known token counts, selection latency, required facts preserved and forbidden disclosures. Reject any strategy that leaks private data. Report overflow as a failure to fit. Fixture recall alone cannot prove model answer quality.
+From the workspace root, after `cargo fetch --locked`, run these commands in PowerShell.
+
+```powershell
+cargo test --release -p zoro-core --example context_bench --frozen
+cargo run --release -p zoro-core --example context_bench --frozen > target/context-samples.csv
+```
+
+The deterministic fixture uses 1,000, 10,000 and 100,000 entries. Each starts with the objective, a pin and a superseded decision. Repeated progress updates have distinct source IDs. A revised decision, private trace and human correction close the history. The four required lines are the objective, pin, revised decision and correction. The simulated budget is 256 UTF-8 bytes.
+
+| Strategy | Candidate construction |
+| --- | --- |
+| full | Concatenate all entries in order, including obsolete and private content. |
+| last8 | Concatenate the last eight entries without filtering. |
+| authorized8 | Resolve revisions and filter for reviewer access before taking the newest eight. Assumes this fixture's single task and ascending revisions. |
+| zoro | Call the core selector with four explicit mandatory IDs and fill remaining space with eligible optional messages. |
+
+Raw candidates never leave the benchmark. Reject any candidate with a private line, obsolete decision, overflow or missing required fact. The selector receives explicit priorities. The window strategies do not. These checks measure literal line retention on one scenario, not general relevance or model quality.
+
+Each size runs four warm-up rounds and 32 measured rounds with rotating order. The timer includes construction of the candidate string and any strategy-specific indexing, filtering and selection metadata. Fixture generation, scoring, CSV output, final string disposal, SQLite and provider calls are excluded. Group by message count and strategy. Sort nanoseconds and average observations 16 and 17 for the median. Use observation 31 for nearest-rank p95. Divide by 1,000,000 for milliseconds. Keep the raw CSV with the [run manifest](../performance/methodology.md#reproduction). CI checks fixture invariants without enforcing machine-dependent timing targets.
