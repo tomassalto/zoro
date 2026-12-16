@@ -10,6 +10,14 @@ The handoff example uses `Demo::start_with_limits`. It measures the entire plann
 
 This is a per-turn UTF-8 size check. A live provider may retain additional session state. Future adapters must account for model-specific tokenization, output reservations and provider-reported usage separately.
 
+## Offline selection experiment
+
+Run `cargo test --release -p zoro-core --test selection --frozen`. The standalone Rust selector accepts an oldest-first history and a turn. The coordinator must assign project, task, stable source IDs, increasing revisions, current authorized recipients and the ordered mandatory IDs. Message text cannot set these fields. A correction replaces the same logical source with a higher revision. A withdrawal must remain in the history with an empty recipient list.
+
+First isolate the project and task. Resolve the highest revision per source before checking recipients, so an older grant cannot override revocation. Conflicting copies of the current revision are unusable. A missing, inaccessible, blank or ambiguous required item blocks selection. Required items keep coordinator order. Eligible optional items follow newest first, skipping whole messages that exceed the remaining UTF-8 byte limit including newline separators. Only the text is intended for a recipient. Source revisions and size omissions stay local.
+
+This experiment uses trusted synthetic metadata and does not infer relevance, authority or corrections from prose. It does not yet replace the scripted handoff. Recompute on revision or permission changes before dispatch.
+
 ## Selection policy to test
 
 1. Filter by project, recipient and consent before ranking. Local access does not imply permission to forward data.
