@@ -11,6 +11,14 @@ A single Rust desktop application with a headless coordination core. Start with 
 
 The desktop submits commands. The coordinator validates each command, records the transition and emits events. A view can be rebuilt from stored state. Only the coordinator may start a follow-up turn.
 
+## Offline reviewer contract
+
+`Demo` owns a trusted `Box<dyn OfflineReviewer>` until dispatch. Dynamic dispatch lets tests substitute a counting, failing or echo fixture without making the archive generic over provider types. The planner remains scripted. Bind a reviewer before the first planner output or lifecycle change. Both handoff paths validate the input before calling the same adapter.
+
+The adapter borrows the selected text and returns an owned reply or a typed error. Only the coordinator can grant access to the edit workflow. It caches a successful review and treats an unavailable reviewer or blank reply as terminal for this demo. There is no automatic fallback. SQLite stores successful replies after a decision. Failed attempts remain in memory.
+
+This synchronous interface is for trusted offline code. It cannot sandbox Rust implementations, interrupt blocking calls or authenticate remote providers. Live adapters will need session identity, capability checks, bounded event delivery and cancellation before use. Run `cargo test --release --frozen -p zoro-core --test provider` and `cargo test --release --frozen -p zoro-store --test selected`.
+
 ## A review turn
 
 1. Resolve the conversation, active task, recipient session and remaining turn budget.
