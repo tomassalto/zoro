@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Read-only snapshots of cancelled, synthetic planner conversations.
+//! Read-only snapshots of synthetic offline conversations.
 #![forbid(unsafe_code)]
 
 use rusqlite::{Connection, OptionalExtension, Result};
@@ -7,6 +7,8 @@ use std::path::Path;
 use zoro_core::{Event, Run, State, offline::Demo};
 
 mod history;
+mod review;
+pub use review::{ArchivedReview, Outcome};
 
 pub struct Archive(Connection);
 
@@ -35,6 +37,7 @@ impl Archive {
             ) STRICT",
             [],
         )?;
+        db.execute_batch(include_str!("review.sql"))?;
         Ok(Self(db))
     }
 

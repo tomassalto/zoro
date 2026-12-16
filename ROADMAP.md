@@ -1,6 +1,6 @@
 # Roadmap and decision gates
 
-**Current phase — offline core.** A scripted planner streams proposal text and local logs separately. A completed review unlocks one in-memory edit request. The next step is restoring a cancelled conversation without restarting work. Provider experiments outside Zoro do not establish application support.
+**Current phase — offline core.** SQLite can archive a cancelled planner turn or a scripted review with a final edit decision. Reopening history does not restart work. The next step is to test separate context budgets for each participant. Provider experiments outside Zoro do not establish application support.
 
 | Gate | Smallest useful check after approval | Decision |
 | --- | --- | --- |

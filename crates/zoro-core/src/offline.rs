@@ -83,6 +83,17 @@ impl Demo {
         self.planner.history()
     }
 
+    /// Inspect the scripted exchange without starting a review or issuing a request.
+    pub fn exchange(&self) -> Option<Exchange<'_>> {
+        let (request, _) = self.edit.as_ref()?;
+        Some(Exchange {
+            planner_input: REQUEST,
+            proposal: &self.proposal,
+            review: self.review.as_ref()?,
+            preview: request.preview(),
+        })
+    }
+
     /// Pull one chunk per call, without timers or background tasks.
     /// None means paused or finished. Inspect planner_state to distinguish them.
     pub fn advance(&mut self) -> Result<Option<Chunk>, RunError> {
@@ -146,6 +157,14 @@ impl Demo {
             }
         }
     }
+}
+
+/// Borrowed message data. The approval handle stays inside the demo.
+pub struct Exchange<'a> {
+    pub planner_input: &'a str,
+    pub proposal: &'a str,
+    pub review: &'a Review,
+    pub preview: &'a str,
 }
 
 fn scripted_review(input: String) -> Result<Review, RunError> {
