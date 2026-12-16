@@ -4,7 +4,11 @@ The current milestone is the offline core. Keep public documentation in English 
 
 ## Reviewable changes
 
+Start with the [current baseline](docs/development/CURRENT-STATE.md). Use the [handoff format](docs/development/HANDOFF.md) for work in progress and the [backlog](docs/development/BACKLOG.md) for sequencing.
+
 Start a short-lived branch from a clean `main`. Use a descriptive name such as `docs/context-policy` or `feat/offline-review`. Stage only the files or hunks that belong together. Read `git diff --cached` before committing and run `git diff --cached --check` to catch whitespace issues.
+
+Use one branch per independently reviewable outcome. Keep related additions, removals, tests and documentation together. Split unrelated fixes when they can ship or be reverted separately. Use `feat/`, `fix/`, `docs/`, `refactor/` or `ci/` to describe intent. For parallel work, assign each branch one writer and give each agent a separate checkout. Review against a specific commit. After checks and human approval, prefer a squash merge and retire the merged branch.
 
 Use a concise subject such as `docs: clarify review handoffs`. Once a remote exists, open a pull request against `main` with the motivation, verification evidence and remaining risks. Do not include credentials, local conversations or account details.
 
