@@ -2,7 +2,7 @@
 
 ![Zoro, a black cat with golden eyes](../../assets/brand/banner.png)
 
-Zoro takes its working name from the developer’s black cat. His tall ears, gold eyes and long cheek fur define the mark. The open bottom keeps the face legible without a nose or whiskers.
+Zoro is named after the developer’s black cat. His tall ears, gold eyes and long cheek fur define the mark. The open bottom keeps the face legible without a nose or whiskers.
 
 ## Choose a file
 
@@ -35,4 +35,4 @@ The wordmark uses custom vector paths. Use Segoe UI for Windows interface text a
 
 ## Design references
 
-The [original concept](zoro-concept.png) and [application mockups](zoro-preview.png) informed the hand-drawn SVG paths. Mockups show fictional activity. Public naming and licensing remain under review.
+The [original concept](zoro-concept.png) and [application mockups](zoro-preview.png) informed the SVG paths. Mockups show fictional activity.

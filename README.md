@@ -2,11 +2,11 @@
 
 ![Zoro — One workspace. Multiple agents.](assets/brand/banner.png)
 
-A proposed Windows desktop app where you can ask two coding agents to work together, inspect what they share and decide when they may act.
+Zoro is a Windows desktop project for coordinating coding agents in one conversation. The goal is to let you inspect what each agent receives and decide when it may act.
 
 **Research stage · 16 December 2026**
 
-This repository contains design documents and [brand assets](docs/brand/README.md). There is no executable, installer, measured performance result or verified provider integration yet. Zoro is the working name. Public naming and license selection are pending.
+This repository contains design documents and [brand assets](docs/brand/README.md). The first milestone is a fully offline demo. No executable, installer, benchmark results or verified provider integrations are available yet.
 
 ## A conversation worth testing
 
@@ -27,3 +27,7 @@ The proposed first demo runs offline with two scripted agents. You can inspect t
 | How do we work together? | [Contributing](CONTRIBUTING.md) · [Guía de aprendizaje en español](docs/learning.es.md) |
 
 Zed is an optional editor and a design reference. GPUI is the first candidate for the application's UI. Neither is required to read these documents.
+
+## License
+
+Zoro is licensed under the [Mozilla Public License 2.0](LICENSE).

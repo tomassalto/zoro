@@ -17,4 +17,4 @@
 - **0.3** — bounded collaboration, supervised context reduction and recovery.
 - **Later** — isolated Git workspaces, diff review, optional local or HTTP models, packaging and public benchmarks.
 
-Before distribution, review the project and dependency licenses, choose a license with the owner, test installation and removal on a clean Windows machine and document known limitations. Record major choices in the [decision log](docs/decisions/README.md).
+Before distributing binaries, review dependency licenses, test installation and removal on a clean Windows machine and document known limitations. Record major choices in the [decision log](docs/decisions/README.md).

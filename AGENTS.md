@@ -1,5 +1,7 @@
 # Working on Zoro
 
+Use the repository's configured human author identity. Do not add assistant names, automated signatures or co-author trailers to commits.
+
 Read README.md, PRODUCT.md and ROADMAP.md first. Check the current request before acting.
 
 - Current phase is documentation and research. Wait for the owner's go-ahead before implementation or installation. A roadmap entry alone does not authorize running providers, spending credits, publishing or creating remote resources.
