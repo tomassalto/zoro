@@ -29,7 +29,7 @@ pub enum ApprovalError {
 
 impl Demo {
     pub fn request_edit(&mut self) -> Result<EditRequest, ApprovalError> {
-        if self.review.is_none() {
+        if self.completed_review().is_none() {
             return Err(ApprovalError::ReviewRequired);
         }
         if self.edit.is_some() {

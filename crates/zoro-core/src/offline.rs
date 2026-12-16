@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
-//! A single scripted handoff. No provider, credentials or network required.
+//! A single scripted handoff. No live provider, credentials or network required.
 
 use crate::{Event, Run, RunError, State};
 mod approval;
+mod provider;
+use provider::ReviewStage;
+pub use provider::{OfflineReviewer, ProviderError, ScriptedReviewer};
 mod selected;
 pub use approval::{ApprovalError, Decision, EditRequest};
 
@@ -25,6 +28,8 @@ fn check_input(input: &str, limit: usize) -> Result<(), HandoffError> {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum HandoffError {
+    Provider(ProviderError),
+    ReviewerLocked,
     Selection(crate::context::Blocked),
     ContextRequired,
     PreviewChanged,
@@ -37,7 +42,7 @@ pub enum HandoffError {
 #[derive(Debug)]
 pub struct Review {
     pub input: String,
-    pub reply: &'static str,
+    pub reply: String,
     pub run: Run,
 }
 
@@ -51,7 +56,7 @@ pub struct Demo {
     remaining: std::slice::Iter<'static, &'static str>,
     log_lines: usize,
     emitted_lines: usize,
-    review: Option<Review>,
+    reviewer: ReviewStage,
     edit: Option<(EditRequest, Run)>,
 }
 
@@ -100,7 +105,7 @@ impl Demo {
             remaining: PARTS.iter(),
             log_lines,
             emitted_lines: 0,
-            review: None,
+            reviewer: ReviewStage::Ready(Box::new(ScriptedReviewer)),
             edit: None,
         })
     }
@@ -132,7 +137,7 @@ impl Demo {
         Some(Exchange {
             planner_input: self.actual_planner_input(),
             proposal: &self.proposal,
-            review: self.review.as_ref()?,
+            review: self.completed_review()?,
             preview: request.preview(),
         })
     }
@@ -169,9 +174,11 @@ impl Demo {
         text.push_str(&self.proposal);
         text.push_str(&log);
         text.push_str(reference);
-        if let Some(review) = &self.review {
+        if let Some(review) = self.completed_review() {
             text.push_str("\nSimulated reviewer: ");
-            text.push_str(review.reply);
+            text.push_str(&review.reply);
+        } else if let ReviewStage::Failed(reason) = self.reviewer {
+            text.push_str(&format!("\nSimulated review failed: {reason:?}"));
         }
         if let Some((request, run)) = &self.edit {
             text.push_str("\nSimulated edit: ");
@@ -210,16 +217,6 @@ impl Demo {
         let input = self.review_input(limit)?;
         self.dispatch(input)
     }
-
-    fn dispatch(&mut self, input: String) -> Result<&Review, HandoffError> {
-        match &mut self.review {
-            Some(review) if review.input != input => Err(HandoffError::PreviewChanged),
-            Some(review) => Ok(review),
-            slot @ None => {
-                Ok(slot.insert(scripted_review(input).map_err(HandoffError::Lifecycle)?))
-            }
-        }
-    }
 }
 
 /// Borrowed message data. The approval handle stays inside the demo.
@@ -228,15 +225,6 @@ pub struct Exchange<'a> {
     pub proposal: &'a str,
     pub review: &'a Review,
     pub preview: &'a str,
-}
-
-fn scripted_review(input: String) -> Result<Review, RunError> {
-    let run = Run::replay(&[Event::Enqueue, Event::Start, Event::Complete])?;
-    Ok(Review {
-        input,
-        reply: "Two writers can pass the check. Enforce uniqueness at insert time.",
-        run,
-    })
 }
 
 #[cfg(test)]

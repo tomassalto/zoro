@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 use zoro_core::{
     context::{Blocked, Item, Recipient::*, Scope},
-    offline::{ApprovalError, ContextLimits, Decision, Demo, HandoffError},
+    offline::{
+        ApprovalError, ContextLimits, Decision, Demo, HandoffError, OfflineReviewer, ProviderError,
+    },
 };
 use zoro_store::Archive;
 
@@ -13,6 +15,34 @@ const LIMITS: ContextLimits = ContextLimits {
     planner: 80,
     reviewer: 200,
 };
+
+#[derive(Debug)]
+struct Echo;
+
+impl OfflineReviewer for Echo {
+    fn review(&mut self, input: &str) -> Result<String, ProviderError> {
+        Ok(format!("Received: {input}"))
+    }
+}
+
+#[test]
+fn alternate_reviewer_receives_only_the_preview_and_its_reply_is_archived() -> rusqlite::Result<()>
+{
+    let history = [note(2, "correction")];
+    let mut demo = Demo::start_selected(10, LIMITS, SCOPE, &[], &history).unwrap();
+    demo.set_reviewer(Echo).unwrap();
+    while demo.advance().unwrap().is_some() {}
+    let preview = demo.preview_selected(&[2], &history).unwrap();
+    demo.handoff_selected(&[2], &history, &preview).unwrap();
+    let request = demo.request_edit().unwrap();
+    demo.decide(&request, Decision::Deny).unwrap();
+    let archive = Archive::open(":memory:")?;
+    assert!(archive.save_review(1, &demo)?);
+    let saved = archive.load_review(1)?.unwrap();
+    assert_eq!(saved.reply, format!("Received: {}", preview.text));
+    assert!(!saved.reply.contains("PRIVATE"));
+    Ok(())
+}
 
 fn note(source: u64, text: &str) -> Item<'_> {
     Item {
