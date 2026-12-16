@@ -1,0 +1,25 @@
+# Benchmark protocol · draft
+
+No results exist. All counts below are proposed test parameters. Use release builds and synthetic data. Disable live providers for baseline runs.
+
+## Reproduction
+
+Record commit, binary hash, lockfile, compiler, flags, OS build, CPU, RAM, GPU driver, display scale and refresh rate, power mode and capture tool version. Save a fixture manifest with seed, message count, byte sizes, emission rate and content hash. Start each sample from a clean copy of the same database.
+
+Use seed 42. Start with 1, 4 and 16 scripted agents, each emitting 64 UTF-8 bytes every 50 ms for 60 seconds. Include a separate mixed Markdown fixture with code, tables and multiline text. Replay the same schedule across variants. Keep the driver outside measured process groups.
+
+| Scenario | Procedure and output |
+| --- | --- |
+| Startup | Measure launch to first painted frame and first acknowledged input separately. Record five first launches after reboot and 30 warm launches. Preserve all cold samples. |
+| Idle | Settle for 60 seconds. Sample private bytes, working set and CPU once per second for five minutes. Report CPU as a fraction of total machine capacity. |
+| Streaming | Record the same metrics during each agent load, peak memory, queue depth and memory after a minute of recovery. Repeat five times. |
+| Responsiveness | Capture presented frame intervals during scrolling and input-to-visible-update latency. Report median, p95, p99 and missed refresh intervals. Exclude intentional idle frames. |
+| History | Open 1,000, 10,000 and 100,000 messages. Measure first visible page, jump to oldest, search and return to latest. Track rendered rows and scroll position during updates. |
+| Cancellation | Run 100 trials with a cooperative fixture and 100 with an unresponsive child and descendant. Time request to acknowledgment and verified exit separately. Count timeouts and survivors. |
+| Endurance | Repeat scripted turns for an hour. Track memory trend, handles, queue depth and surviving children after shutdown. |
+
+## Attribution and reporting
+
+Separate the desktop process tree from each external mock or provider tree using process identity and creation time. Evaluate one Windows Job Object per owned group. Track escaped or shared processes as unattributed. Count internal mocks as application work. Do not sum shared working sets as unique memory. Remote CPU and RAM are unknown.
+
+Store raw samples and a run manifest alongside each report. Include failures and sample sizes. Report medians and ranges for small samples. Compare only matched configurations. Keep targets, actual results and provider-reported usage in separate columns.

@@ -1,0 +1,28 @@
+# Candidate architecture
+
+A single Rust desktop application with a headless coordination core. Start with conceptual boundaries. Split Cargo workspace crates only when a test, dependency or reuse case benefits.
+
+| Boundary | Owns | Must remain independent of |
+| --- | --- | --- |
+| Domain | Tasks, runs, decisions and valid transitions | GUI, storage and provider SDKs |
+| Coordination | Turn budgets, routing, approvals and context selection | Window lifetime and transport formats |
+| Ports and adapters | Provider capabilities, events and persistence | Visual controls |
+| Desktop | Timeline, inspector, input and focus | Raw protocol messages |
+
+The desktop submits commands. The coordinator validates each command, records the transition and emits events. A view can be rebuilt from stored state. Only the coordinator may start a follow-up turn.
+
+## A review turn
+
+1. Resolve the conversation, active task, recipient session and remaining turn budget.
+2. Build a [context packet](docs/architecture/context.md) and check the destination and sharing policy.
+3. Send it through the chosen adapter. Associate each event with the run, turn and provider session.
+4. Coalesce display updates under load. Preserve ordered text and never drop authorization or terminal events. Bound queues and slow producers or fail visibly when limits are reached.
+5. Persist the outcome before scheduling any handoff. On restart, reconcile interrupted work with the provider or mark it unknown. Never resend a potentially executed action blindly.
+
+## State and failure handling
+
+Queued runs can start or be cancelled. Running turns may wait for a human, finish, fail or enter cancellation. A denial stops the proposed action. Cancelling is pending until termination is confirmed. Loss of contact leaves an unknown outcome. Late events never reopen terminal runs.
+
+Keep the GUI event loop responsive. Evaluate Tokio for subprocess I/O and a dedicated SQLite writer for batched transactions and paged history. WAL permits concurrent readers with one writer. Measure checkpoint cost and recovery. Dropping a Tokio child handle alone can leave a process running.
+
+References include [Cargo workspaces](https://doc.rust-lang.org/cargo/reference/workspaces.html), [Tokio process lifecycle](https://docs.rs/tokio/latest/tokio/process/index.html), [SQLite WAL](https://www.sqlite.org/wal.html) and [Windows Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects).

@@ -1,0 +1,26 @@
+# Rust build output. Keep Cargo.lock for reproducible application builds.
+target/
+
+# Local credentials and environment overrides
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local sessions, SQLite sidecars and diagnostic output
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.log
+
+# Machine-specific files
+.zed/
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store
