@@ -27,6 +27,16 @@ This synchronous interface is for trusted offline code. It cannot sandbox Rust i
 
 This covers cooperative offline work only. No external process or remote job is stopped. Run `cargo test -p zoro-runtime --release --frozen` for ordering, backpressure and cancellation tests.
 
+## Asynchronous offline review
+
+Planner completion never schedules another turn. The coordinator explicitly moves its demo into `ReviewTask::start` or `ReviewTask::selected`. The latter takes a preview and an immutable snapshot of synthetic source revisions. The core revalidates against that snapshot inside the worker. Changes after submission are invisible to it. Live authorization would require a separate revocation mechanism.
+
+The trusted reviewer remains synchronous. Tokio's [blocking pool](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html) keeps a slow call off the async executor. Awaiting `finish` returns the demo and either an owned reply or a handoff error. Worker failure is a separate join error. Reusing the demo retains the core's single-dispatch rule.
+
+`discard` attempts to cancel queued work and waits for started work to end. It drops the demo and any late reply, including the in-memory history. Dropping the task handle alone can detach work. There is no deadline, admission limit or interruption of blocking code. This experiment is for finite, trusted fixtures only.
+
+Run `cargo test -p zoro-runtime --test review --frozen` for planner cancellation, stale previews, retry behavior and isolation between two conversations.
+
 ## A review turn
 
 1. Resolve the conversation, active task, recipient session and remaining turn budget.

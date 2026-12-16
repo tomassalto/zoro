@@ -2,6 +2,9 @@
 //! Independent Tokio tasks for synthetic planner streams. No provider I/O.
 #![forbid(unsafe_code)]
 
+mod review;
+pub use review::{ReviewOutcome, ReviewTask};
+
 use tokio::{
     sync::mpsc,
     task::{JoinError, JoinHandle},

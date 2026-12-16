@@ -1,6 +1,6 @@
 # Resuming Zoro
 
-The verified main baseline is [PR #11](https://github.com/tomassalto/zoro/pull/11), commit `bab47e3`. It includes streaming, simulated decisions, SQLite history, independent participant limits and selected handoffs with preview revalidation.
+The verified main baseline is [PR #13](https://github.com/tomassalto/zoro/pull/13), commit `3df7855`. It includes streaming, simulated decisions, SQLite history, selected handoffs, context benchmarks and interchangeable offline reviewers.
 
 ## Reconcile before editing
 
