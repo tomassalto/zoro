@@ -1,0 +1,14 @@
+[package]
+name = "zoro-runtime"
+publish = false
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+tokio = { version = "1", features = ["rt", "sync"] }
+zoro-core = { version = "0.1.0", path = "../zoro-core" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["time"] }
