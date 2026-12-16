@@ -4,6 +4,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod offline;
 mod run;
 
 pub use run::*;

@@ -14,4 +14,19 @@ A handoff records task ID, objective, accepted decisions, changed artifacts with
 
 ## Comparison experiment
 
+### Baseline fixture
+
+Run `cargo run -p zoro-core --example handoff --frozen`. The local transcript before review contains a fixed 186-byte request, proposal and reference, plus 31 UTF-8 bytes per synthetic log line. The scripted reviewer only receives the selected fields. It cannot resolve the reference. A 256-byte limit rejects an oversized required packet instead of truncating a pinned constraint.
+
+| Private lines | Local bytes | Reviewer bytes |
+| ---: | ---: | ---: |
+| 0 | 186 | 186 |
+| 100 | 3,286 | 186 |
+| 1,000 | 31,186 | 186 |
+| 10,000 | 310,186 | 186 |
+
+These are fixture measurements. The reply is scripted. This checks exclusion and payload size, not token savings, model behavior, session isolation or costs. In live adapters, keep [Codex usage events](https://developers.openai.com/codex/app-server/) and optional [ACP usage updates](https://agentclientprotocol.com/protocol/prompt-turn) separate from local byte counts.
+
+### Planned comparison
+
 Replay identical synthetic conversations against full history, a recent-message window and task-based selection. Include a late correction, superseded decision, unrelated private log and an old pinned rule. Compare outbound bytes, known token counts, selection latency, required facts preserved and forbidden disclosures. Reject any strategy that leaks private data. Report overflow as a failure to fit. Fixture recall alone cannot prove model answer quality.
