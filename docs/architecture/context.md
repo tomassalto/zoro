@@ -2,6 +2,14 @@
 
 A conversation is the human-readable record. A task defines the objective. A provider session may retain private history. A context packet is the content Zoro chooses to send for one turn. The inspector can verify the packet. Provider-internal prompts, caches and summaries may remain invisible.
 
+## Implemented offline boundary
+
+The handoff example uses `Demo::start_with_limits`. It measures the entire planner request before starting a run. The planner uses 66 of 96 bytes for the objective and pinned rule. The reviewer uses 186 of 256 bytes for that same request plus the proposal, evidence reference and review question. These limits are fixture choices. Spare bytes never transfer between participants.
+
+`Demo::review_input` builds an inspectable packet from those fields only. It cannot read the timeline or trigger a review. Dispatch uses the same builder. The smaller of the configured reviewer limit and the caller's per-turn limit applies even on retries. Setting either to 185 rejects the fixture before review. No truncation, summarization or automatic fallback occurs. The original `Demo::start` remains available for fixtures with only a per-call reviewer limit.
+
+This is a per-turn UTF-8 size check. A live provider may retain additional session state. Future adapters must account for model-specific tokenization, output reservations and provider-reported usage separately.
+
 ## Selection policy to test
 
 1. Filter by project, recipient and consent before ranking. Local access does not imply permission to forward data.
