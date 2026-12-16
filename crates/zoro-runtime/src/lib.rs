@@ -2,6 +2,7 @@
 //! Independent Tokio tasks for synthetic planner streams. No provider I/O.
 #![forbid(unsafe_code)]
 
+pub mod ipc;
 mod review;
 pub use review::{ReviewOutcome, ReviewTask};
 

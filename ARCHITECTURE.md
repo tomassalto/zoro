@@ -37,6 +37,23 @@ The trusted reviewer remains synchronous. Tokio's [blocking pool](https://docs.r
 
 Run `cargo test -p zoro-runtime --test review --frozen` for planner cancellation, stale previews, retry behavior and isolation between two conversations.
 
+## Offline process experiment
+
+Run `cargo test --release -p zoro-runtime --test ipc --frozen -- --nocapture`. Cargo supplies the absolute path of the trusted `zoro-mock` binary. Two children announce readiness with distinct process IDs. The test cancels one after its first proposal fragment, then checks the other transcript and both exit statuses.
+
+Each child owns a synthetic planner and a dedicated pair of pipes. The parent clears inherited environment variables and passes no arguments, credentials or conversation text. This is not a sandbox. The caller must never accept an executable path from model output.
+
+| Direction | Bytes | Meaning |
+| --- | --- | --- |
+| Child to parent | `ZORO1` | Protocol version and readiness |
+| Parent to child | `N` | Request one fragment |
+| Child to parent | `T`, one unsigned length byte, payload | 1–255 UTF-8 bytes |
+| Child to parent | `D` | Completed |
+| Parent to child | `C` | Cancel between fragments |
+| Child to parent | `X` | Cancellation acknowledged |
+
+Each handshake or command has a five-second deadline. Terminal frames require EOF and successful exit. On protocol failure or timeout the parent checks the owned child and requests termination if still running. Dropping an exchange invalidates that handle and requests cleanup without confirming exit. Only direct children are covered. Descendants, mid-command interruption, real provider protocols and resource measurements are outside this experiment.
+
 ## A review turn
 
 1. Resolve the conversation, active task, recipient session and remaining turn budget.
