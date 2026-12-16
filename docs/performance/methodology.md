@@ -1,6 +1,6 @@
 # Benchmark protocol · draft
 
-No results exist. All counts below are proposed test parameters. Use release builds and synthetic data. Disable live providers for baseline runs.
+The desktop scenarios below are proposed test parameters. The [offline context comparison](../architecture/context.md#reproduce-the-comparison) is a separate CPU microbenchmark. Use release builds and synthetic data. Disable live providers for baseline runs.
 
 ## Reproduction
 
