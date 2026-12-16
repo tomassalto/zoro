@@ -22,11 +22,15 @@ pub fn encode(events: &[Event]) -> String {
 }
 
 pub fn decode(text: &str) -> Result<Vec<Event>> {
+    decode_run(text, 1, &[State::Cancelled])
+}
+
+pub fn decode_run(text: &str, column: usize, allowed: &[State]) -> Result<Vec<Event>> {
     let invalid = || {
         Error::FromSqlConversionFailure(
-            1,
+            column,
             rusqlite::types::Type::Text,
-            "invalid cancelled planner history".into(),
+            "invalid archived run history".into(),
         )
     };
     let mut events = Vec::new();
@@ -51,7 +55,7 @@ pub fn decode(text: &str) -> Result<Vec<Event>> {
         });
     }
     let run = Run::replay(&events).map_err(|_| invalid())?;
-    if run.state() != State::Cancelled || !events.starts_with(&[Event::Enqueue, Event::Start]) {
+    if !allowed.contains(&run.state()) || !events.starts_with(&[Event::Enqueue, Event::Start]) {
         return Err(invalid());
     }
     Ok(events)

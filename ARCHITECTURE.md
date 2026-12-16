@@ -31,6 +31,14 @@ Keep the GUI event loop responsive. Evaluate Tokio for subprocess I/O and a dedi
 
 References include [Cargo workspaces](https://doc.rust-lang.org/cargo/reference/workspaces.html), [Tokio process lifecycle](https://docs.rs/tokio/latest/tokio/process/index.html), [SQLite WAL](https://www.sqlite.org/wal.html) and [Windows Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects).
 
+## Reviewed conversations
+
+After a final decision, `Archive::save_review` writes one immutable snapshot of the scripted exchange in one SQLite statement. The two archive formats share conversation IDs. The snapshot keeps each participant's input separate from the local display text, which includes synthetic private logs. Read the stored reviewer input to audit disclosure. Never forward the timeline as context.
+
+`Archive::load_review` validates the three run histories and derives the decision from the edit events. A generic failure cannot stand in for denial. The result has no live request handle. Text is plaintext and unauthenticated. Use synthetic data only. The single-row format fits one bounded exchange and does not support paging or recovering a pending request.
+
+Run `cargo test -p zoro-store --release --frozen review::tests` to verify the round trip, incomplete decisions, ID collisions and invalid approvals.
+
 ## Cancelled history experiment
 
 `zoro-store` depends on `zoro-core` and bundled SQLite through rusqlite. Bundling keeps the demo independent of a system SQLite installation at the cost of a native build. Only confirmed planner cancellations can be archived. A transaction stores the synthetic transcript and ordered lifecycle events under a caller-supplied ID. A duplicate fails without replacing history.

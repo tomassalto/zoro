@@ -1,6 +1,6 @@
 # Resuming Zoro
 
-The verified main baseline is [PR #4](https://github.com/tomassalto/zoro/pull/4), commit `3dd11b7`. It includes the single-run model, Windows checks, the [bounded offline handoff](https://github.com/tomassalto/zoro/pull/3) and branch guidelines.
+The verified main baseline is [PR #7](https://github.com/tomassalto/zoro/pull/7), commit `e9d3185`. It includes the bounded offline handoff, streaming, simulated decisions and SQLite history for cancelled planner turns.
 
 ## Reconcile before editing
 
