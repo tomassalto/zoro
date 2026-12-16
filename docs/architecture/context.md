@@ -1,6 +1,6 @@
 # One timeline, independent sessions
 
-A conversation is the human-readable record. A task defines the objective. A provider session may retain private history. A context packet is the content Agent Studio chooses to send for one turn. The inspector can verify the packet. Provider-internal prompts, caches and summaries may remain invisible.
+A conversation is the human-readable record. A task defines the objective. A provider session may retain private history. A context packet is the content Zoro chooses to send for one turn. The inspector can verify the packet. Provider-internal prompts, caches and summaries may remain invisible.
 
 ## Selection policy to test
 

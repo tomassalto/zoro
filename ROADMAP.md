@@ -1,6 +1,6 @@
 # Roadmap and decision gates
 
-**Current phase — research and owner discussion.** No implementation, installation or account tests have started. The order below is proposed. No delivery dates are implied.
+**Current phase — research and design.** The Windows Rust environment is installed. Zoro has a visual identity. Application implementation and provider account tests are pending. The order below is proposed.
 
 | Gate | Smallest useful check after approval | Decision |
 | --- | --- | --- |

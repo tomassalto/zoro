@@ -9,7 +9,7 @@ The findings below come from documentation. No local builds or performance compa
 | Rust + Iced | [Iced](https://github.com/iced-rs/iced) uses MIT and describes itself as experimental. Its [widgets](https://docs.rs/iced/latest/iced/widget/index.html) include Markdown and text editing. | Check large variable-height histories and [accessibility work](https://github.com/iced-rs/iced/issues/552) against the same fixture. |
 | Tauri + Rust + React | [Tauri on Windows](https://v2.tauri.app/reference/webview-versions/) uses WebView2. | Additional process accounting and frontend tooling. Requires a documented native blocker and owner approval. |
 
-[Zed for Windows](https://zed.dev/windows) is a rendering reference and optional editor. [Discord Phoenix](https://discord.com/blog/discord-patch-notes-december-14-2026) motivates measuring idle usage. Neither product supplies Agent Studio benchmark results.
+[Zed for Windows](https://zed.dev/windows) is a rendering reference and optional editor. [Discord Phoenix](https://discord.com/blog/discord-patch-notes-december-14-2026) motivates measuring idle usage. Neither product supplies Zoro benchmark results.
 
 ## Prototype checklist
 

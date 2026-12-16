@@ -1,4 +1,4 @@
-# Aprender Rust mientras construimos Agent Studio
+# Aprender Rust mientras construimos Zoro
 
 Vamos a trabajar sobre cambios reales, en sesiones que se puedan retomar durante la semana. Por ahora dejamos afuera los ejercicios y las evaluaciones.
 

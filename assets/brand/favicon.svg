@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<title>Zoro</title>
+<rect width="256" height="256" rx="54" fill="#0D0D10"/><g transform="translate(0 6)"><path fill="#FFF2D5" d="M129 68 Q114 68 106 70 Q56 19 41 35 Q27 51 35 114 Q35 148 12 169 L40 178 L26 213 Q51 184 79 171 L49 164 Q61 145 56 106 L55 61 L99 94 Q111 90 129 90Z"/><path fill="#F3BB32" fill-rule="evenodd" d="M61 114 Q100 103 113 144 Q74 158 61 114Z M84 115 Q74 127 88 140 Q98 128 84 115Z"/>
+<g transform="translate(256 0) scale(-1 1)"><path fill="#FFF2D5" d="M129 68 Q114 68 106 70 Q56 19 41 35 Q27 51 35 114 Q35 148 12 169 L40 178 L26 213 Q51 184 79 171 L49 164 Q61 145 56 106 L55 61 L99 94 Q111 90 129 90Z"/><path fill="#F3BB32" fill-rule="evenodd" d="M61 114 Q100 103 113 144 Q74 158 61 114Z M84 115 Q74 127 88 140 Q98 128 84 115Z"/></g></g>
+</svg>

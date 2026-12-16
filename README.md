@@ -1,10 +1,12 @@
-# Agent Studio
+# Zoro
+
+![Zoro — One workspace. Multiple agents.](assets/brand/banner.png)
 
 A proposed Windows desktop app where you can ask two coding agents to work together, inspect what they share and decide when they may act.
 
 **Research stage · 16 December 2026**
 
-This directory contains design documents only. There is no executable, installer, measured performance result or verified provider integration yet. The project is intended for open source release. License selection is pending.
+This repository contains design documents and [brand assets](docs/brand/README.md). There is no executable, installer, measured performance result or verified provider integration yet. Zoro is the working name. Public naming and license selection are pending.
 
 ## A conversation worth testing
 

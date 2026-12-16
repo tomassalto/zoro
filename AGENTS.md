@@ -1,4 +1,4 @@
-# Working on Agent Studio
+# Working on Zoro
 
 Read README.md, PRODUCT.md and ROADMAP.md first. Check the current request before acting.
 
