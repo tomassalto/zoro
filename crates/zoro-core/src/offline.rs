@@ -22,35 +22,84 @@ pub struct Review {
 #[derive(Debug)]
 pub struct Demo {
     planner: Run,
-    local_log: String,
+    proposal: String,
+    remaining: std::slice::Iter<'static, &'static str>,
+    log_lines: usize,
+    emitted_lines: usize,
     review: Option<Review>,
 }
 
 const REQUEST: &str = "Goal: prevent duplicate records.\nPinned: preserve the public API.\n";
-const PROPOSAL: &str = "Proposal: check for an existing record before inserting.\n";
+const PARTS: [&str; 3] = [
+    "Proposal: ",
+    "check for an existing record ",
+    "before inserting.\n",
+];
+const LOG_LINE: &str = "PRIVATE: synthetic test output\n";
 const REFERENCE: &str = "Evidence: log #1 (local only).\nReview: check concurrent writes.";
+
+/// Only proposal text is eligible for forwarding. Log output stays local.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Chunk {
+    Proposal(&'static str),
+    LocalLog(&'static str),
+}
 
 impl Demo {
     pub fn start(log_lines: usize) -> Result<Self, RunError> {
         let planner = Run::replay(&[Event::Enqueue, Event::Start])?;
         Ok(Self {
             planner,
-            local_log: "PRIVATE: synthetic test output\n".repeat(log_lines),
+            proposal: String::new(),
+            remaining: PARTS.iter(),
+            log_lines,
+            emitted_lines: 0,
             review: None,
         })
     }
 
     pub fn planner_event(&mut self, event: Event) -> Result<(), RunError> {
-        self.planner.apply(event)
+        self.planner.apply(event)?;
+        // Existing one-shot callers explicitly complete the entire fixture.
+        if event == Event::Complete {
+            for part in self.remaining.by_ref() {
+                self.proposal.push_str(part);
+            }
+            self.emitted_lines = self.log_lines;
+        }
+        Ok(())
+    }
+
+    pub fn planner_state(&self) -> State {
+        self.planner.state()
+    }
+
+    /// Pull one chunk per call, without timers or background tasks.
+    /// None means paused or finished. Inspect planner_state to distinguish them.
+    pub fn advance(&mut self) -> Result<Option<Chunk>, RunError> {
+        if self.planner.state() != State::Running {
+            return Ok(None);
+        }
+        if let Some(&part) = self.remaining.next() {
+            self.proposal.push_str(part);
+            return Ok(Some(Chunk::Proposal(part)));
+        }
+        if self.emitted_lines < self.log_lines {
+            self.emitted_lines += 1;
+            return Ok(Some(Chunk::LocalLog(LOG_LINE)));
+        }
+        self.planner.apply(Event::Complete)?;
+        Ok(None)
     }
 
     pub fn timeline(&self) -> String {
-        let proposal = if self.planner.state() == State::Completed {
-            PROPOSAL
+        let log = LOG_LINE.repeat(self.emitted_lines);
+        let reference = if self.planner.state() == State::Completed {
+            REFERENCE
         } else {
             ""
         };
-        format!("{REQUEST}{proposal}{}{REFERENCE}", self.local_log)
+        format!("{REQUEST}{}{log}{reference}", self.proposal)
     }
 
     /// A retry returns the same review. A rejected dispatch creates no run.
@@ -59,7 +108,7 @@ impl Demo {
         if state != State::Completed {
             return Err(HandoffError::PlannerNotReady(state));
         }
-        let input = format!("{REQUEST}{PROPOSAL}{REFERENCE}");
+        let input = format!("{REQUEST}{}{REFERENCE}", self.proposal);
         if input.len() > limit {
             return Err(HandoffError::OverBudget {
                 required: input.len(),
