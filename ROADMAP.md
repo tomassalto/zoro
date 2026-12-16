@@ -1,6 +1,6 @@
 # Roadmap and decision gates
 
-**Current phase — offline core.** A scripted planner streams proposal text and local log lines to a caller one step at a time. Only a completed proposal can reach the reviewer. The next step is an approval preview with no filesystem effects. Provider experiments outside Zoro do not establish application support.
+**Current phase — offline core.** A scripted planner streams proposal text and local logs separately. A completed review unlocks one in-memory edit request. The next step is restoring a cancelled conversation without restarting work. Provider experiments outside Zoro do not establish application support.
 
 | Gate | Smallest useful check after approval | Decision |
 | --- | --- | --- |

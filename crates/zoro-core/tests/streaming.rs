@@ -46,9 +46,9 @@ fn pending_approval_pauses_delivery_without_losing_the_next_chunk() {
 
 #[test]
 fn repeated_streams_match_one_shot_without_forwarding_logs() {
-    let mut direct = Demo::start(2).unwrap();
-    direct.planner_event(Event::Complete).unwrap();
     for _ in 0..2 {
+        let mut direct = Demo::start(2).unwrap();
+        direct.planner_event(Event::Complete).unwrap();
         let mut demo = Demo::start(2).unwrap();
         let mut proposal = String::new();
         let mut lines = 0;
@@ -65,5 +65,6 @@ fn repeated_streams_match_one_shot_without_forwarding_logs() {
         assert!(input.contains(&proposal));
         assert!(!input.contains("PRIVATE"));
         assert_eq!(input, &direct.handoff(256).unwrap().input);
+        assert_eq!(demo.timeline(), direct.timeline());
     }
 }

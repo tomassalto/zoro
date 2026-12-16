@@ -2,6 +2,8 @@
 //! A single scripted handoff. No provider, credentials or network required.
 
 use crate::{Event, Run, RunError, State};
+mod approval;
+pub use approval::{ApprovalError, Decision, EditRequest};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum HandoffError {
@@ -27,6 +29,7 @@ pub struct Demo {
     log_lines: usize,
     emitted_lines: usize,
     review: Option<Review>,
+    edit: Option<(EditRequest, Run)>,
 }
 
 const REQUEST: &str = "Goal: prevent duplicate records.\nPinned: preserve the public API.\n";
@@ -55,6 +58,7 @@ impl Demo {
             log_lines,
             emitted_lines: 0,
             review: None,
+            edit: None,
         })
     }
 
@@ -99,7 +103,22 @@ impl Demo {
         } else {
             ""
         };
-        format!("{REQUEST}{}{log}{reference}", self.proposal)
+        let mut text = format!("{REQUEST}{}{log}{reference}", self.proposal);
+        if let Some(review) = &self.review {
+            text.push_str("\nSimulated reviewer: ");
+            text.push_str(review.reply);
+        }
+        if let Some((request, run)) = &self.edit {
+            text.push_str("\nSimulated edit: ");
+            text.push_str(request.preview());
+            text.push_str(match run.state() {
+                State::Completed => "\nApproved in memory only",
+                State::Cancelled => "\nCancelled",
+                State::Failed => "\nDenied",
+                _ => "\nPending approval",
+            });
+        }
+        text
     }
 
     /// A retry returns the same review. A rejected dispatch creates no run.
