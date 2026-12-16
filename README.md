@@ -16,6 +16,8 @@ Run `cargo run -p zoro-core --example handoff --frozen` to inspect the exact inp
 
 Run `cargo run -p zoro-core --example approval --frozen` for three scripted decisions. Each uses a fresh conversation. The SQL preview is text only and is never executed.
 
+Run `cargo test --release -p zoro-runtime --test ipc --frozen -- --nocapture` to launch two local simulated planner processes, cancel one and verify that the other finishes. See the [offline process protocol](ARCHITECTURE.md#offline-process-experiment).
+
 ## A conversation worth testing
 
 > Ask Devin to propose a fix. Have Codex review it. Stop before changing files.
