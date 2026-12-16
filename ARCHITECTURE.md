@@ -60,6 +60,8 @@ On Windows, the parent assigns each trusted fixture to two anonymous [nested job
 
 The Windows-only fault command `S` starts a bounded idle descendant and replies `S` before blocking. Explicit `stop_group` records acknowledgement separately from timeout, closes the inner job, waits for the direct child and requires zero active outer members within five seconds. Timeout is a failure if cleanup cannot be verified. Dropping the handle alone offers no verification. See the [measurement procedure](docs/performance/methodology.md#windows-process-benchmark).
 
+On Windows, each in-flight pipe operation holds the kill-on-close handle alongside the direct child. An interrupted operation drops both even when the caller retains the agent. Only a successful nonterminal response restores them. The outer job remains available through `active_processes()` to observe cleanup. Closing a handle requests termination. Only an observed zero count confirms that no group members remain.
+
 ## A review turn
 
 1. Resolve the conversation, active task, recipient session and remaining turn budget.

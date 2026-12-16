@@ -98,6 +98,9 @@ impl MockAgent {
             .child
             .take()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "agent closed"))?;
+        // Keep cleanup tied to the in-flight child, even if the caller drops this future.
+        #[cfg(windows)]
+        let guard = self.group.guard.take().ok_or_else(invalid)?;
         let step = async {
             child.stdin.as_mut().unwrap().write_u8(command).await?;
             let frame = read_frame(child.stdout.as_mut().unwrap(), command).await?;
@@ -115,6 +118,10 @@ impl MockAgent {
         let result = timeout(DEADLINE, step).await;
         let frame = checked(&mut child, result).await?;
         if frame.is_some() {
+            #[cfg(windows)]
+            {
+                self.group.guard = Some(guard);
+            }
             self.child = Some(child);
         }
         Ok(frame)

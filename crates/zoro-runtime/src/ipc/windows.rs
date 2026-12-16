@@ -13,7 +13,7 @@ use win32job::{ExtendedLimitInfo, Job, utils::get_process_memory_info};
 /// The outer job remains queryable after closing the inner kill-on-close job.
 pub struct ProcessGroup {
     accounting: Job,
-    guard: Option<Job>,
+    pub(super) guard: Option<Job>,
 }
 
 #[derive(Debug)]
@@ -65,6 +65,11 @@ impl ProcessGroup {
 }
 
 impl MockAgent {
+    /// Remains available after an interrupted exchange invalidates the pipe.
+    pub fn active_processes(&self) -> io::Result<u32> {
+        self.group.counters().map(|(active, _)| active)
+    }
+
     /// Memory is for the direct child. CPU and active count cover the job tree.
     pub fn usage(&self) -> io::Result<Usage> {
         let child = self.child.as_ref().ok_or_else(invalid)?;
@@ -81,6 +86,7 @@ impl MockAgent {
     /// Synthetic fault injection only. Ask the trusted mock to wait on its own leaf.
     pub async fn stall_with_leaf(&mut self) -> io::Result<()> {
         let mut child = self.child.take().ok_or_else(invalid)?;
+        let guard = self.group.guard.take().ok_or_else(invalid)?;
         timeout(DEADLINE, async {
             child.stdin.as_mut().unwrap().write_u8(b'S').await?;
             if child.stdout.as_mut().unwrap().read_u8().await? != b'S'
@@ -91,6 +97,7 @@ impl MockAgent {
             Ok(())
         })
         .await??;
+        self.group.guard = Some(guard);
         self.child = Some(child);
         Ok(())
     }
@@ -98,6 +105,8 @@ impl MockAgent {
     /// Expiry closes only this agent's inner job. A forced exit is not an acknowledgement.
     pub async fn stop_group(&mut self, grace: Duration) -> io::Result<Cancellation> {
         let mut child = self.child.take().ok_or_else(invalid)?;
+        // The future must own both resources before the first suspension point.
+        let guard = self.group.guard.take().ok_or_else(invalid)?;
         let start = Instant::now();
         let mut acknowledgement = None;
         let response = timeout(grace, async {
@@ -113,7 +122,7 @@ impl MockAgent {
             Ok(())
         })
         .await;
-        drop(self.group.guard.take());
+        drop(guard);
         let cpu = timeout(DEADLINE, async {
             child.wait().await?;
             loop {
