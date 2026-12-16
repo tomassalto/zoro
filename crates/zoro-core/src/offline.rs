@@ -3,6 +3,7 @@
 
 use crate::{Event, Run, RunError, State};
 mod approval;
+mod selected;
 pub use approval::{ApprovalError, Decision, EditRequest};
 
 /// Per-turn input ceilings for the two scripted participants, in UTF-8 bytes.
@@ -24,6 +25,9 @@ fn check_input(input: &str, limit: usize) -> Result<(), HandoffError> {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum HandoffError {
+    Selection(crate::context::Blocked),
+    ContextRequired,
+    PreviewChanged,
     PlannerNotReady(State),
     OverBudget { required: usize, limit: usize },
     Lifecycle(RunError),
@@ -40,6 +44,7 @@ pub struct Review {
 /// Synthetic data belonging to one task. The log stays in the local timeline.
 #[derive(Debug)]
 pub struct Demo {
+    selected: Option<(crate::context::Scope, crate::context::Packet)>,
     planner: Run,
     reviewer_limit: usize,
     proposal: String,
@@ -88,6 +93,7 @@ impl Demo {
     fn start_planner(log_lines: usize, reviewer_limit: usize) -> Result<Self, RunError> {
         let planner = Run::replay(&[Event::Enqueue, Event::Start])?;
         Ok(Self {
+            selected: None,
             planner,
             reviewer_limit,
             proposal: String::new(),
@@ -124,7 +130,7 @@ impl Demo {
     pub fn exchange(&self) -> Option<Exchange<'_>> {
         let (request, _) = self.edit.as_ref()?;
         Some(Exchange {
-            planner_input: REQUEST,
+            planner_input: self.actual_planner_input(),
             proposal: &self.proposal,
             review: self.review.as_ref()?,
             preview: request.preview(),
@@ -156,7 +162,13 @@ impl Demo {
         } else {
             ""
         };
-        let mut text = format!("{REQUEST}{}{log}{reference}", self.proposal);
+        let mut text = self.actual_planner_input().to_owned();
+        if !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push_str(&self.proposal);
+        text.push_str(&log);
+        text.push_str(reference);
         if let Some(review) = &self.review {
             text.push_str("\nSimulated reviewer: ");
             text.push_str(review.reply);
@@ -177,6 +189,13 @@ impl Demo {
     /// Inspect exactly what would be sent, without creating a reviewer.
     /// A caller can tighten the configured ceiling but cannot raise it.
     pub fn review_input(&self, limit: usize) -> Result<String, HandoffError> {
+        if self.selected.is_some() {
+            return Err(HandoffError::ContextRequired);
+        }
+        self.review_base(limit)
+    }
+
+    fn review_base(&self, limit: usize) -> Result<String, HandoffError> {
         let state = self.planner.state();
         if state != State::Completed {
             return Err(HandoffError::PlannerNotReady(state));
@@ -189,7 +208,12 @@ impl Demo {
     /// A retry returns the same review. A rejected dispatch creates no run.
     pub fn handoff(&mut self, limit: usize) -> Result<&Review, HandoffError> {
         let input = self.review_input(limit)?;
+        self.dispatch(input)
+    }
+
+    fn dispatch(&mut self, input: String) -> Result<&Review, HandoffError> {
         match &mut self.review {
+            Some(review) if review.input != input => Err(HandoffError::PreviewChanged),
             Some(review) => Ok(review),
             slot @ None => {
                 Ok(slot.insert(scripted_review(input).map_err(HandoffError::Lifecycle)?))
