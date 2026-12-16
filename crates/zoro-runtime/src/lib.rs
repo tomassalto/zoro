@@ -4,7 +4,7 @@
 
 pub mod ipc;
 mod review;
-pub use review::{ReviewOutcome, ReviewTask};
+pub use review::{Busy, ReviewError, ReviewOutcome, ReviewPool, ReviewTask};
 
 use tokio::{
     sync::mpsc,
