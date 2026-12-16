@@ -1,0 +1,11 @@
+[package]
+name = "zoro-store"
+publish = false
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+zoro-core = { version = "0.1.0", path = "../zoro-core" }

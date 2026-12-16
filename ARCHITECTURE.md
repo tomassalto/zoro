@@ -30,3 +30,9 @@ Queued runs can start or be cancelled. Running turns may wait for a human, finis
 Keep the GUI event loop responsive. Evaluate Tokio for subprocess I/O and a dedicated SQLite writer for batched transactions and paged history. WAL permits concurrent readers with one writer. Measure checkpoint cost and recovery. Dropping a Tokio child handle alone can leave a process running.
 
 References include [Cargo workspaces](https://doc.rust-lang.org/cargo/reference/workspaces.html), [Tokio process lifecycle](https://docs.rs/tokio/latest/tokio/process/index.html), [SQLite WAL](https://www.sqlite.org/wal.html) and [Windows Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects).
+
+## Cancelled history experiment
+
+`zoro-store` depends on `zoro-core` and bundled SQLite through rusqlite. Bundling keeps the demo independent of a system SQLite installation at the cost of a native build. Only confirmed planner cancellations can be archived. A transaction stores the synthetic transcript and ordered lifecycle events under a caller-supplied ID. A duplicate fails without replacing history.
+
+On read, the core replays lifecycle events without dispatching work. Invalid transitions and histories that do not end in confirmed cancellation fail to load. The caller receives plain text and event data without a live agent or permission token. A missing history row is treated as a legacy text-only snapshot. This cannot distinguish older data from a deleted event row. Stream chunks are not replayed individually. The experiment uses plaintext synthetic data only and does not cover process crashes or paging.

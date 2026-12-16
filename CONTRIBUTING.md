@@ -19,6 +19,7 @@ Describe the user-visible behavior, one failure case and how a reviewer can veri
 Install stable Rust with rustfmt and Clippy. On Windows use the MSVC toolchain with Visual Studio C++ Build Tools and the Windows SDK. Run from the workspace root:
 
 ```sh
+cargo fetch --locked
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --frozen -- -D warnings
 cargo test --workspace --frozen
