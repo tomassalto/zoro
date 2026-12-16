@@ -7,8 +7,5 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-tokio = { version = "1", features = ["rt", "sync"] }
+tokio = { version = "1", features = ["rt", "sync", "time"] }
 zoro-core = { version = "0.1.0", path = "../zoro-core" }
-
-[dev-dependencies]
-tokio = { version = "1", features = ["time"] }

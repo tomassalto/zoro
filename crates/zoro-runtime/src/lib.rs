@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod review;
-pub use review::{ReviewOutcome, ReviewTask};
+pub use review::{Busy, ReviewError, ReviewOutcome, ReviewPool, ReviewTask};
 
 use tokio::{
     sync::mpsc,

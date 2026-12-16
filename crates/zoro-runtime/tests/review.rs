@@ -13,7 +13,11 @@ use zoro_core::{
     context::{Item, Recipient, Scope},
     offline::{ApprovalError, ContextLimits, Demo, HandoffError, OfflineReviewer, ProviderError},
 };
-use zoro_runtime::{PlannerStream, ReviewTask};
+use zoro_runtime::{PlannerStream, ReviewError, ReviewPool};
+
+fn pool() -> ReviewPool {
+    ReviewPool::new(2, Duration::from_secs(8)).unwrap()
+}
 
 fn run(test: impl Future<Output = ()>) {
     tokio::runtime::Builder::new_current_thread()
@@ -45,7 +49,7 @@ fn cancelled_planner_cannot_dispatch() {
         let mut stream = PlannerStream::start(demo).unwrap();
         stream.next().await.unwrap();
         let demo = stream.cancel().await.unwrap();
-        let mut outcome = ReviewTask::start(demo, 256).finish().await.unwrap();
+        let mut outcome = pool().start(demo, 256).unwrap().finish().await.unwrap();
         assert_eq!(
             outcome.result,
             Err(HandoffError::PlannerNotReady(State::Cancelled))
@@ -92,7 +96,10 @@ fn selected_dispatch_revalidates_and_reuses_the_reply() {
             text: "new rule",
             ..note
         };
-        let stale = ReviewTask::selected(demo, vec![1], vec![new], old)
+        let pool = pool();
+        let stale = pool
+            .selected(demo, vec![1], vec![new], old)
+            .unwrap()
             .finish()
             .await
             .unwrap();
@@ -102,7 +109,9 @@ fn selected_dispatch_revalidates_and_reuses_the_reply() {
         for _ in 0..2 {
             let preview = demo.preview_selected(&[1], &[new]).unwrap();
             let expected = preview.text.clone();
-            let outcome = ReviewTask::selected(demo, vec![1], vec![new], preview)
+            let outcome = pool
+                .selected(demo, vec![1], vec![new], preview)
+                .unwrap()
                 .finish()
                 .await
                 .unwrap();
@@ -143,7 +152,8 @@ fn a_slow_reviewer_does_not_block_another_conversation() {
         })
         .unwrap();
         let demo = PlannerStream::start(demo).unwrap().finish().await.unwrap();
-        let slow = ReviewTask::start(demo, 256);
+        let pool = pool();
+        let slow = pool.start(demo, 256).unwrap();
         ready.await.unwrap();
         let discarded = tokio::spawn(slow.discard());
         let fast = PlannerStream::start(Demo::start(1).unwrap())
@@ -152,7 +162,8 @@ fn a_slow_reviewer_does_not_block_another_conversation() {
             .await
             .unwrap();
         assert!(
-            ReviewTask::start(fast, 256)
+            pool.start(fast, 256)
+                .unwrap()
                 .finish()
                 .await
                 .unwrap()
@@ -162,5 +173,80 @@ fn a_slow_reviewer_does_not_block_another_conversation() {
         assert!(!discarded.is_finished());
         release.send(()).unwrap();
         discarded.await.unwrap().unwrap();
+    });
+}
+
+#[test]
+fn timeout_does_not_free_capacity_while_a_reviewer_is_running() {
+    run(async {
+        let pool = ReviewPool::new(1, Duration::from_millis(500)).unwrap();
+        let other = pool.clone();
+        let (started, ready) = oneshot::channel();
+        let (release, gate) = mpsc::channel();
+        let mut demo = Demo::start(0).unwrap();
+        demo.set_reviewer(Slow {
+            started: Some(started),
+            release: gate.into(),
+        })
+        .unwrap();
+        let demo = PlannerStream::start(demo).unwrap().finish().await.unwrap();
+        let slow = pool.start(demo, 256).unwrap();
+        ready.await.unwrap();
+        assert!(matches!(slow.finish().await, Err(ReviewError::TimedOut)));
+        assert_eq!(other.available(), 0);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let mut waiting = Demo::start(0).unwrap();
+        waiting.set_reviewer(Probe(calls.clone())).unwrap();
+        let waiting = PlannerStream::start(waiting)
+            .unwrap()
+            .finish()
+            .await
+            .unwrap();
+        let Err(busy) = other.start(waiting, 256) else {
+            panic!("unexpected admission")
+        };
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        release.send(()).unwrap();
+        while pool.available() == 0 {
+            tokio::task::yield_now().await;
+        }
+        let retry = other.start(*busy.0, 256).unwrap().finish().await.unwrap();
+        assert!(retry.result.is_ok());
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    });
+}
+
+#[test]
+fn invalid_limits_are_rejected() {
+    assert!(ReviewPool::new(0, Duration::from_secs(1)).is_none());
+    assert!(ReviewPool::new(1, Duration::ZERO).is_none());
+    assert!(ReviewPool::new(usize::MAX, Duration::from_secs(1)).is_none());
+}
+
+#[derive(Debug)]
+struct Broken;
+impl OfflineReviewer for Broken {
+    fn review(&mut self, _: &str) -> Result<String, ProviderError> {
+        Err(ProviderError::Unavailable)
+    }
+}
+
+#[test]
+fn failed_provider_releases_capacity_without_unlocking_an_edit() {
+    run(async {
+        let pool = ReviewPool::new(1, Duration::from_secs(5)).unwrap();
+        let mut demo = Demo::start(0).unwrap();
+        demo.set_reviewer(Broken).unwrap();
+        let demo = PlannerStream::start(demo).unwrap().finish().await.unwrap();
+        let mut outcome = pool.start(demo, 256).unwrap().finish().await.unwrap();
+        assert_eq!(
+            outcome.result,
+            Err(HandoffError::Provider(ProviderError::Unavailable))
+        );
+        assert_eq!(
+            outcome.demo.request_edit().unwrap_err(),
+            ApprovalError::ReviewRequired
+        );
+        assert_eq!(pool.available(), 1);
     });
 }
