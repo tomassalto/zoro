@@ -2,6 +2,29 @@
 use std::{io, path::Path};
 use zoro_runtime::ipc::MockAgent;
 
+#[cfg(windows)]
+#[test]
+fn forced_cleanup_includes_the_leaf_and_preserves_a_sibling() -> io::Result<()> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(async {
+            let program = Path::new(env!("CARGO_BIN_EXE_zoro-mock"));
+            let mut stalled = MockAgent::start(program).await?;
+            let mut sibling = MockAgent::start(program).await?;
+            stalled.stall_with_leaf().await?;
+            assert_eq!(stalled.usage()?.active, 2);
+            let stop = stalled
+                .stop_group(std::time::Duration::from_millis(50))
+                .await?;
+            assert!(stop.acknowledgement.is_none());
+            assert!(stop.grace_expired);
+            assert_eq!(sibling.usage()?.active, 1);
+            assert!(sibling.next().await?.is_some());
+            sibling.cancel().await
+        })
+}
+
 #[test]
 fn cancelling_one_process_preserves_the_other_stream() -> io::Result<()> {
     tokio::runtime::Builder::new_current_thread()

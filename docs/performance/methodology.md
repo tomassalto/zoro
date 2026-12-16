@@ -18,6 +18,20 @@ Use seed 42. Start with 1, 4 and 16 scripted agents, each emitting 64 UTF-8 byte
 | Cancellation | Run 100 trials with a cooperative fixture and 100 with an unresponsive child and descendant. Time request to acknowledgment and verified exit separately. Count timeouts and survivors. |
 | Endurance | Repeat scripted turns for an hour. Track memory trend, handles, queue depth and surviving children after shutdown. |
 
+## Windows process benchmark
+
+From the workspace root after the locked dependency fetch, use PowerShell with the default Cargo target directory.
+
+```powershell
+cargo build --release --frozen -p zoro-runtime --bins
+cargo test --release --frozen -p zoro-runtime --test ipc
+& .\target\release\process-bench.exe > target/process-samples.csv
+```
+
+The deterministic driver alternates scenario order across 100 pairs. Keep every row including the first launch. Each new child completes the version handshake and one proposal fragment. Readiness includes creation and job assignment. First fragment time starts after readiness. The stalled scenario then starts a leaf and confirms two active members. Memory samples record the direct child and driver separately before cancellation. They exclude leaf memory. Tree CPU is cumulative kernel plus user time from Windows job accounting. Short jobs can round to zero. Prefer aggregate CPU time across trials. For separate driver CPU use the immediate process handle's TotalProcessorTime after exit.
+
+Both scenarios allow 50 ms for cooperative exit. Time acknowledgement and verified zero-member exit from the same cancellation request. A blank acknowledgement is expected for the stalled pair. Forced exit includes the grace period. A successful row requires the expected member count, expected acknowledgement and deadline outcome, and verified cleanup. Retain stderr and check the exit code and 100 rows per scenario before reporting success. For 100 successes use the average of sorted observations 50 and 51 as the median and observation 95 as p95. These are short offline fixture measurements, not desktop startup, provider latency or steady-state CPU percentages.
+
 ## Attribution and reporting
 
 Separate the desktop process tree from each external mock or provider tree using process identity and creation time. Evaluate one Windows Job Object per owned group. Track escaped or shared processes as unattributed. Count internal mocks as application work. Do not sum shared working sets as unique memory. Remote CPU and RAM are unknown.

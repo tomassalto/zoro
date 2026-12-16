@@ -9,6 +9,13 @@ use tokio::{
 
 const DEADLINE: Duration = Duration::from_secs(5);
 
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows::ProcessGroup;
+#[cfg(windows)]
+pub use windows::{Cancellation, Usage};
+
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid mock agent response")
 }
@@ -16,6 +23,8 @@ fn invalid() -> io::Error {
 /// The executable path must come from the trusted build, never a chat message.
 pub struct MockAgent {
     child: Option<Child>,
+    #[cfg(windows)]
+    group: ProcessGroup,
 }
 
 impl MockAgent {
@@ -33,6 +42,8 @@ impl MockAgent {
             .stderr(Stdio::null())
             .kill_on_drop(true)
             .spawn()?;
+        #[cfg(windows)]
+        let group = ProcessGroup::attach(&child)?;
         let handshake = async {
             let mut header = [0; 5];
             child
@@ -48,7 +59,11 @@ impl MockAgent {
         };
         let result = timeout(DEADLINE, handshake).await;
         checked(&mut child, result).await?;
-        Ok(Self { child: Some(child) })
+        Ok(Self {
+            child: Some(child),
+            #[cfg(windows)]
+            group,
+        })
     }
 
     pub fn pid(&self) -> Option<u32> {
@@ -62,6 +77,18 @@ impl MockAgent {
 
     /// Report cancellation only after acknowledgement and verified exit.
     pub async fn cancel(mut self) -> io::Result<()> {
+        #[cfg(windows)]
+        {
+            let report = self.stop_group(DEADLINE).await?;
+            if report.grace_expired || report.acknowledgement.is_none() {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "cooperative cancellation did not finish in time",
+                ));
+            }
+            Ok(())
+        }
+        #[cfg(not(windows))]
         self.exchange(b'C').await.map(|_| ())
     }
 

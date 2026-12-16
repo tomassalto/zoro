@@ -54,7 +54,11 @@ Each child owns a synthetic planner and a dedicated pair of pipes. The parent cl
 | Parent to child | `C` | Cancel between fragments |
 | Child to parent | `X` | Cancellation acknowledged |
 
-Each handshake or command has a five-second deadline. Terminal frames require EOF and successful exit. On protocol failure or timeout the parent checks the owned child and requests termination if still running. Dropping an exchange invalidates that handle and requests cleanup without confirming exit. Only direct children are covered. Descendants, mid-command interruption, real provider protocols and resource measurements are outside this experiment.
+Each handshake or command defaults to a five-second deadline. Terminal frames require EOF and successful exit. Dropping an exchange invalidates the pipe without confirming exit. Only direct children are tracked outside Windows.
+
+On Windows, the parent assigns each trusted fixture to two anonymous [nested jobs](https://learn.microsoft.com/en-us/windows/win32/procthread/nested-jobs) by process handle before sending commands. The outer job measures CPU and counts active members. Closing the inner kill-on-close job stops remaining members. Assignment failure rejects startup. Assignment happens after spawn, so this requires a trusted child that waits for a command before creating descendants. It is not an isolation boundary for arbitrary programs.
+
+The Windows-only fault command `S` starts a bounded idle descendant and replies `S` before blocking. Explicit `stop_group` records acknowledgement separately from timeout, closes the inner job, waits for the direct child and requires zero active outer members within five seconds. Timeout is a failure if cleanup cannot be verified. Dropping the handle alone offers no verification. See the [measurement procedure](docs/performance/methodology.md#windows-process-benchmark).
 
 ## A review turn
 
