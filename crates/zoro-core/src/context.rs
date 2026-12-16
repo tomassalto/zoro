@@ -52,7 +52,7 @@ pub struct Packet {
 
 impl Packet {
     fn append(&mut self, item: &Item<'_>) {
-        if !self.included.is_empty() {
+        if !self.text.is_empty() {
             self.text.push('\n');
         }
         self.text.push_str(item.text);
@@ -63,7 +63,15 @@ impl Packet {
 /// Input order is oldest to newest. Resolve revisions before checking access
 /// so a withdrawn item cannot fall back to an older, shareable revision.
 pub fn select(turn: &Turn<'_>, history: &[Item<'_>]) -> Result<Packet, Blocked> {
-    if turn.required.is_empty() {
+    select_with_base(turn, history, "")
+}
+
+pub(crate) fn select_with_base(
+    turn: &Turn<'_>,
+    history: &[Item<'_>],
+    base: &str,
+) -> Result<Packet, Blocked> {
+    if base.is_empty() && turn.required.is_empty() {
         return Err(Blocked::NoRequiredSources);
     }
     let mut latest: BTreeMap<u64, (usize, &Item<'_>, bool)> = BTreeMap::new();
@@ -80,14 +88,14 @@ pub fn select(turn: &Turn<'_>, history: &[Item<'_>]) -> Result<Packet, Blocked> 
         }
     }
     let mut packet = Packet {
-        text: String::new(),
+        text: base.to_owned(),
         included: vec![],
         skipped_for_size: vec![],
     };
     let allowed =
         |item: &Item<'_>| item.recipients.contains(&turn.recipient) && !item.text.trim().is_empty();
     let mut seen = std::collections::BTreeSet::new();
-    let mut required = 0usize;
+    let mut required = base.len();
     for &id in turn.required {
         if !seen.insert(id) {
             continue;
@@ -100,7 +108,7 @@ pub fn select(turn: &Turn<'_>, history: &[Item<'_>]) -> Result<Packet, Blocked> 
             return Err(Blocked::Unavailable(id));
         }
         required = required
-            .saturating_add(usize::from(seen.len() > 1))
+            .saturating_add(usize::from(required > 0))
             .saturating_add(item.text.len());
         if required <= turn.limit {
             packet.append(item);

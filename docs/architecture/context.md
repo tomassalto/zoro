@@ -16,7 +16,15 @@ Run `cargo test --release -p zoro-core --test selection --frozen`. The standalon
 
 First isolate the project and task. Resolve the highest revision per source before checking recipients, so an older grant cannot override revocation. Conflicting copies of the current revision are unusable. A missing, inaccessible, blank or ambiguous required item blocks selection. Required items keep coordinator order. Eligible optional items follow newest first, skipping whole messages that exceed the remaining UTF-8 byte limit including newline separators. Only the text is intended for a recipient. Source revisions and size omissions stay local.
 
-This experiment uses trusted synthetic metadata and does not infer relevance, authority or corrections from prose. It does not yet replace the scripted handoff. Recompute on revision or permission changes before dispatch.
+This experiment uses trusted synthetic metadata and does not infer relevance, authority or corrections from prose.
+
+## Selected offline handoff
+
+`Demo::start_selected` binds the project and task and selects planner context before starting. The fixed objective and pin are mandatory. The reviewer independently receives the baseline request, proposal and review instructions plus eligible items. Each extra item costs one newline and its UTF-8 bytes. The coordinator must supply complete current revisions, grants and required IDs on each call. The fixture cannot detect a caller withholding a revocation.
+
+`preview_selected` returns text and local selection metadata. `handoff_selected` recomputes the packet and checks equality before dispatch. A changed packet requires a fresh preview. Plain handoff is disabled for selected sessions. SQLite archives both actual inputs after a terminal edit decision. It does not persist the selection report or restore permission to act.
+
+Run `cargo test -p zoro-store --test selected --frozen` for the in-memory SQLite round trip, revoked access and byte boundaries.
 
 ## Selection policy to test
 

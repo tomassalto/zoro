@@ -1,6 +1,6 @@
 # Roadmap and decision gates
 
-**Current phase — offline core.** SQLite can archive a cancelled planner turn or a scripted review with a final edit decision. Reopening history does not restart work. The next step is to test separate context budgets for each participant. Provider experiments outside Zoro do not establish application support.
+**Current phase — offline core.** The selected handoff checks independent participant budgets and revalidates the reviewer preview before dispatch. SQLite archives the actual inputs after a final edit decision. The next experiment compares selection strategies on identical synthetic conversations. Provider experiments outside Zoro do not establish application support.
 
 | Gate | Smallest useful check after approval | Decision |
 | --- | --- | --- |
