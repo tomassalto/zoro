@@ -1,6 +1,6 @@
 # Roadmap and decision gates
 
-**Current phase — offline core.** The first library covers one run in memory. The next step is a scripted handoff between two independent runs. Provider experiments outside Zoro do not establish application support.
+**Current phase — offline core.** A scripted handoff connects two in-memory runs. The next step is to stream the proposal and test cancellation mid-response. Provider experiments outside Zoro do not establish application support.
 
 | Gate | Smallest useful check after approval | Decision |
 | --- | --- | --- |
