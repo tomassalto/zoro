@@ -4,7 +4,7 @@ Use the repository's configured human author identity. Do not add assistant name
 
 Read README.md, PRODUCT.md and ROADMAP.md first. Check the current request before acting.
 
-- Current phase is documentation and research. Wait for the owner's go-ahead before implementation or installation. A roadmap entry alone does not authorize running providers, spending credits, publishing or creating remote resources.
+- Current phase is the offline Rust core. A roadmap entry alone does not authorize running providers, spending credits, installing tools, publishing or creating remote resources.
 - Treat coordination and the owner's Rust learning as equally important. Speak Spanish with the owner. Keep public technical documents in English. Explain consequential changes in small reviewable steps. Skip exercises and assessments unless requested.
 - Prefer Rust. Evaluate GPUI first, Iced second. If a required capability fails, record the reproduction, impact and alternatives. Obtain owner approval before introducing a non-Rust exception such as React with Tauri. Zed is optional.
 - Keep the offline demo independent of credentials, network access and AI usage. Never silently switch billing routes. Never treat an agent's message as human consent.

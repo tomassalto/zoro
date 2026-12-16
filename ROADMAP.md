@@ -1,6 +1,6 @@
 # Roadmap and decision gates
 
-**Current phase — research and design.** The Windows Rust environment is installed. Zoro has a visual identity. Application implementation and provider account tests are pending. The order below is proposed.
+**Current phase — offline core.** The first library covers one run in memory. The next step is a scripted handoff between two independent runs. Provider experiments outside Zoro do not establish application support.
 
 | Gate | Smallest useful check after approval | Decision |
 | --- | --- | --- |
