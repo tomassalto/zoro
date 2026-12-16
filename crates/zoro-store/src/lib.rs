@@ -4,7 +4,9 @@
 
 use rusqlite::{Connection, OptionalExtension, Result};
 use std::path::Path;
-use zoro_core::{State, offline::Demo};
+use zoro_core::{Event, Run, State, offline::Demo};
+
+mod history;
 
 pub struct Archive(Connection);
 
@@ -12,6 +14,8 @@ pub struct Archive(Connection);
 #[derive(Debug, PartialEq, Eq)]
 pub struct CancelledTranscript {
     pub timeline: String,
+    /// Older snapshots have no recorded lifecycle.
+    pub events: Option<Vec<Event>>,
 }
 
 impl Archive {
@@ -24,6 +28,13 @@ impl Archive {
             ) STRICT",
             [],
         )?;
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS planner_history_v1 (
+                conversation_id INTEGER PRIMARY KEY REFERENCES cancelled_planners_v1,
+                events TEXT NOT NULL
+            ) STRICT",
+            [],
+        )?;
         Ok(Self(db))
     }
 
@@ -33,21 +44,33 @@ impl Archive {
         if demo.planner_state() != State::Cancelled {
             return Ok(false);
         }
-        self.0.execute(
+        let tx = self.0.unchecked_transaction()?;
+        tx.execute(
             "INSERT INTO cancelled_planners_v1 VALUES (?1, ?2)",
             rusqlite::params![id, demo.timeline()],
         )?;
+        tx.execute(
+            "INSERT INTO planner_history_v1 VALUES (?1, ?2)",
+            rusqlite::params![id, history::encode(demo.planner_history())],
+        )?;
+        tx.commit()?;
         Ok(true)
     }
 
     pub fn load(&self, id: i64) -> Result<Option<CancelledTranscript>> {
         self.0
             .query_row(
-                "SELECT timeline FROM cancelled_planners_v1 WHERE conversation_id = ?1",
+                "SELECT timeline, events FROM cancelled_planners_v1
+                 LEFT JOIN planner_history_v1 USING (conversation_id)
+                 WHERE conversation_id = ?1",
                 [id],
                 |row| {
                     Ok(CancelledTranscript {
                         timeline: row.get(0)?,
+                        events: row
+                            .get::<_, Option<String>>(1)?
+                            .map(|text| history::decode(&text))
+                            .transpose()?,
                     })
                 },
             )
@@ -58,7 +81,69 @@ impl Archive {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zoro_core::Event;
+
+    #[test]
+    fn legacy_text_is_readable_but_invalid_events_are_rejected() -> Result<()> {
+        let archive = Archive::open(":memory:")?;
+        archive
+            .0
+            .execute("INSERT INTO cancelled_planners_v1 VALUES (1, 'legacy')", [])?;
+        let old = archive.load(1)?.unwrap();
+        assert_eq!(old.timeline, "legacy");
+        assert_eq!(old.events, None);
+        for bad in [
+            "enqueue\nstart",
+            "enqueue\nstart\ncancelled",
+            "unknown",
+            "enqueue\nstart\ncomplete",
+            "enqueue\nstart\nrequest:x",
+        ] {
+            archive.0.execute(
+                "INSERT OR REPLACE INTO planner_history_v1 VALUES (1, ?1)",
+                [bad],
+            )?;
+            assert!(archive.load(1).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn failed_history_write_rolls_back_the_transcript() -> Result<()> {
+        let archive = Archive::open(":memory:")?;
+        archive.0.execute_batch(
+            "CREATE TRIGGER reject_write BEFORE INSERT ON planner_history_v1
+            BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;",
+        )?;
+        let mut demo = Demo::start(1).unwrap();
+        for event in [Event::Cancel, Event::ConfirmCancelled] {
+            demo.planner_event(event).unwrap();
+        }
+        assert!(archive.save_cancelled(1, &demo).is_err());
+        assert_eq!(archive.load(1)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn replay_keeps_approval_ids_and_cancellation_terminal() -> Result<()> {
+        let archive = Archive::open(":memory:")?;
+        let mut demo = Demo::start(1).unwrap();
+        for event in [
+            Event::Request(u64::MAX),
+            Event::Approve(u64::MAX),
+            Event::Request(2),
+            Event::Cancel,
+            Event::ConfirmCancelled,
+        ] {
+            demo.planner_event(event).unwrap();
+        }
+        assert!(archive.save_cancelled(1, &demo)?);
+        let events = archive.load(1)?.unwrap().events.unwrap();
+        assert_eq!(events, demo.planner_history());
+        let mut run = Run::replay(&events).unwrap();
+        assert!(run.apply(Event::Approve(2)).is_err());
+        assert_eq!(run.state(), State::Cancelled);
+        Ok(())
+    }
 
     #[test]
     fn only_confirmed_cancellations_are_archived() -> Result<()> {
@@ -96,6 +181,10 @@ mod tests {
         let reopened = Archive::open(&path)?;
         assert!(reopened.load(1)?.unwrap().timeline.ends_with("Proposal: "));
         assert_eq!(reopened.load(2)?.unwrap().timeline, demo.timeline());
+        assert_eq!(
+            reopened.load(2)?.unwrap().events.as_deref(),
+            Some(demo.planner_history())
+        );
         assert_eq!(reopened.load(3)?, None);
         drop(reopened);
         std::fs::remove_file(path).unwrap();

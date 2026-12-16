@@ -78,6 +78,11 @@ impl Demo {
         self.planner.state()
     }
 
+    /// Lifecycle events only. Streamed text belongs to the timeline.
+    pub fn planner_history(&self) -> &[Event] {
+        self.planner.history()
+    }
+
     /// Pull one chunk per call, without timers or background tasks.
     /// None means paused or finished. Inspect planner_state to distinguish them.
     pub fn advance(&mut self) -> Result<Option<Chunk>, RunError> {
