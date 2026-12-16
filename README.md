@@ -4,9 +4,13 @@
 
 Zoro is a Windows desktop project for coordinating coding agents in one conversation. The goal is to let you inspect what each agent receives and decide when it may act.
 
-**Research stage · 16 December 2026**
+**Early development · Offline Rust core**
 
-This repository contains design documents and [brand assets](docs/brand/README.md). The first milestone is a fully offline demo. No executable, installer, benchmark results or verified provider integrations are available yet.
+The first Rust library models one agent run, including approvals, cancellation and replay. The desktop demo, provider integrations and benchmarks are still planned.
+
+## Try the core
+
+With stable Rust and the native build tools installed, run `cargo test --workspace --frozen` from the repository root. The tests use the standard library and require no provider account or API key. See [Contributing](CONTRIBUTING.md) for the full checks.
 
 ## A conversation worth testing
 

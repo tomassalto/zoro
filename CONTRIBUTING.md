@@ -1,6 +1,6 @@
 # Contributing
 
-The current milestone is design review. No build commands or CI jobs exist yet. Keep public documentation in English and label proposals, evidence and measurements separately.
+The current milestone is the offline core. Keep public documentation in English and label proposals, evidence and measurements separately.
 
 ## Reviewable changes
 
@@ -10,8 +10,19 @@ Use a concise subject such as `docs: clarify review handoffs`. Once a remote exi
 
 Describe the user-visible behavior, one failure case and how a reviewer can verify both. Keep unrelated refactors separate. Explain alternatives for changes to provider contracts, permissions or stored history. Use synthetic data in examples.
 
-## Future Rust quality checks
+## Local Rust checks
 
-Once a Cargo workspace exists, plan Windows CI for formatting, Clippy, workspace tests and a clean build. Run deterministic provider contracts without credentials. Include denial, duplicate events, malformed output, cancellation, crash recovery and migration fixtures. Keep paid integration tests opt-in and isolated from contributor builds.
+Install stable Rust with rustfmt and Clippy. On Windows use the MSVC toolchain with Visual Studio C++ Build Tools and the Windows SDK. Run from the workspace root:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --frozen -- -D warnings
+cargo test --workspace --frozen
+cargo build --workspace --release --frozen
+```
+
+The [Windows workflow](.github/workflows/rust.yml) runs these checks on pull requests targeting `main` and pushes to `main`. Cargo runs with a frozen lockfile and offline dependency resolution. When adding external dependencies, prepare them with a locked fetch before running the frozen checks.
+
+As adapters and storage arrive, add deterministic provider contracts, malformed output, crash recovery and migration fixtures. Keep paid integration tests opt-in and isolated from contributor builds.
 
 Record manual accessibility checks and benchmark environment details separately. A passing unit suite cannot establish screen reader usability or performance on target hardware.

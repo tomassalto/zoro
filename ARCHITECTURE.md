@@ -21,6 +21,10 @@ The desktop submits commands. The coordinator validates each command, records th
 
 ## State and failure handling
 
+The offline [run model](crates/zoro-core/src/run.rs) accepts ordered events for one run. A rejected event changes neither state nor history. Approval IDs are single-use within that run. Denial ends the run as `Failed` with a distinct `Deny` event. Replaying the log checks the same rules without side effects.
+
+The coordinator must eventually bind each decision to a verified human, operation, scope and cost policy. A matching numeric ID alone cannot authorize a real tool. Unknown remote outcomes and process supervision are outside this first model.
+
 Queued runs can start or be cancelled. Running turns may wait for a human, finish, fail or enter cancellation. A denial stops the proposed action. Cancelling is pending until termination is confirmed. Loss of contact leaves an unknown outcome. Late events never reopen terminal runs.
 
 Keep the GUI event loop responsive. Evaluate Tokio for subprocess I/O and a dedicated SQLite writer for batched transactions and paged history. WAL permits concurrent readers with one writer. Measure checkpoint cost and recovery. Dropping a Tokio child handle alone can leave a process running.
