@@ -21,6 +21,8 @@ cargo test --workspace --frozen
 cargo build --workspace --release --frozen
 ```
 
-Future Windows CI should run these checks. As adapters and storage arrive, add deterministic provider contracts, malformed output, crash recovery and migration fixtures. Keep paid integration tests opt-in and isolated from contributor builds.
+The [Windows workflow](.github/workflows/rust.yml) runs these checks on pull requests targeting `main` and pushes to `main`. Cargo runs with a frozen lockfile and offline dependency resolution. When adding external dependencies, prepare them with a locked fetch before running the frozen checks.
+
+As adapters and storage arrive, add deterministic provider contracts, malformed output, crash recovery and migration fixtures. Keep paid integration tests opt-in and isolated from contributor builds.
 
 Record manual accessibility checks and benchmark environment details separately. A passing unit suite cannot establish screen reader usability or performance on target hardware.

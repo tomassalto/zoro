@@ -59,6 +59,25 @@ fn cancelled_approval_cannot_restart_work() {
 }
 
 #[test]
+fn replay_cannot_reuse_an_approval_while_cancelling() {
+    let mut history = WAITING.to_vec();
+    history.push(Cancel);
+    let mut restored = Run::replay(&history).unwrap();
+    reject(&mut restored, Approve(7));
+    restored.apply(ConfirmCancelled).unwrap();
+    assert_eq!(restored.state(), State::Cancelled);
+
+    history.push(Approve(7));
+    assert_eq!(
+        Run::replay(&history).unwrap_err(),
+        RunError::InvalidTransition {
+            state: State::Cancelling,
+            event: Approve(7),
+        }
+    );
+}
+
+#[test]
 fn approval_ids_cannot_be_recycled_after_replay() {
     let mut run = Run::replay(&[Enqueue, Start, Request(7), Approve(7)]).unwrap();
     assert_eq!(run.apply(Request(7)), Err(RunError::ReusedApproval(7)));
