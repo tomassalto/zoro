@@ -108,7 +108,7 @@ fn selected_dispatch_revalidates_and_reuses_the_reply() {
         let mut demo = stale.demo;
         for _ in 0..2 {
             let preview = demo.preview_selected(&[1], &[new]).unwrap();
-            let expected = preview.text.clone();
+            let expected = preview.packet().text.clone();
             let outcome = pool
                 .selected(demo, vec![1], vec![new], preview)
                 .unwrap()

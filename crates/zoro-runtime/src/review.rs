@@ -6,8 +6,8 @@ use tokio::{
     time::{Instant, timeout_at},
 };
 use zoro_core::{
-    context::{Item, Packet},
-    offline::{Demo, HandoffError},
+    context::Item,
+    offline::{Demo, HandoffError, ReviewPreview},
 };
 
 /// Ownership returns to the coordinator even if input validation or review fails.
@@ -69,7 +69,7 @@ impl ReviewPool {
         demo: Demo,
         required: Vec<u64>,
         history: Vec<Item<'static>>,
-        preview: Packet,
+        preview: ReviewPreview,
     ) -> Result<ReviewTask, Busy> {
         self.spawn(demo, move |demo| {
             demo.handoff_selected(&required, &history, &preview)

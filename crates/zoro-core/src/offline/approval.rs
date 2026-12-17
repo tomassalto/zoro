@@ -88,14 +88,14 @@ impl Demo {
         let current = self
             .preview_selected(required, history)
             .map_err(|_| ApprovalError::ContextChanged)?;
-        if current.text != review.input {
+        if current.packet().text != review.input {
             return Err(ApprovalError::ContextChanged);
         }
-        let (scope, _) = self
+        let selected = self
             .selected
             .as_ref()
             .ok_or(ApprovalError::ContextRequired)?;
-        if provenance != &ReviewProvenance::new(*scope, required, &current) {
+        if provenance != &ReviewProvenance::new(selected.scope, required, current.packet()) {
             return Err(ApprovalError::ContextChanged);
         }
         Ok(())
