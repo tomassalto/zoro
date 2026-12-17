@@ -1,6 +1,6 @@
 # Resuming Zoro
 
-The verified main baseline is [PR #17](https://github.com/tomassalto/zoro/pull/17), commit `27b6f69`. It includes offline reviewers, Tokio scheduling, bounded review admission and the two-process IPC fixture.
+The verified main baseline is [PR #18](https://github.com/tomassalto/zoro/pull/18), commit `6b56e12`. It includes offline reviewers, Tokio scheduling, bounded review admission, supervised Windows mock processes, cleanup on interrupted IPC and a process benchmark.
 
 ## Reconcile before editing
 
