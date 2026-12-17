@@ -24,7 +24,13 @@ This experiment uses trusted synthetic metadata and does not infer relevance, au
 
 `preview_selected` returns text and local selection metadata. `handoff_selected` recomputes the packet and checks equality before dispatch. A changed packet requires a fresh preview. Plain handoff is disabled for selected sessions. SQLite archives both actual inputs after a terminal edit decision. It does not persist the selection report or restore permission to act.
 
-Run `cargo test -p zoro-store --test selected --frozen` for the in-memory SQLite round trip, revoked access and byte boundaries.
+A successful selected review records compact, immutable provenance: the scope, the ordered unique required IDs and the included source/revision pairs. It does not copy message text; the review keeps its own input. `request_edit_selected` and approving through `decide_selected` recompute the reviewer packet from the current borrowed history and coordinator-supplied required IDs, then compare both text and provenance. A revocation, revision change, changed required set or changed included content returns `ApprovalError::ContextChanged` before opening or approving an edit and without mutating edit history. Optional items that stay skipped and messages outside the reviewer's view do not invalidate the review. Denying or cancelling a legitimate pending request remains available because neither executes the edit.
+
+Legacy `request_edit` returns `ApprovalError::ContextRequired` for selected sessions after a review and still returns `ReviewRequired` before any completed review. Legacy approving through `decide` returns `ContextRequired` for a selected pending request. Traditional demos retain their behavior. Retrying `handoff_selected` with identical text from different sources or revisions returns `HandoffError::PreviewChanged` instead of reassigning the existing review, so a restored source needs a fresh review at its new revision.
+
+The core cannot detect a coordinator that omits a revocation from the borrowed history or required IDs. Callers must supply complete current revisions and grants on every request and approval. Provenance stays in memory only.
+
+Run `cargo test -p zoro-core --test approval --frozen` for selected edit revocation and legacy-method behavior. Run `cargo test -p zoro-store --test selected --frozen` for the in-memory SQLite round trip, revoked access and byte boundaries.
 
 ## Selection policy to test
 

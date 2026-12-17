@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! A single scripted handoff. No live provider, credentials or network required.
 
+use crate::context::{Packet, Scope};
 use crate::{Event, Run, RunError, State};
 mod approval;
 mod provider;
@@ -8,6 +9,30 @@ use provider::ReviewStage;
 pub use provider::{OfflineReviewer, ProviderError, ScriptedReviewer};
 mod selected;
 pub use approval::{ApprovalError, Decision, EditRequest};
+
+/// Compact, immutable provenance of the selected review input.
+/// The review itself owns the text, so this keeps only IDs and revisions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ReviewProvenance {
+    scope: Scope,
+    required: Vec<u64>,
+    included: Vec<(u64, u64)>,
+}
+
+impl ReviewProvenance {
+    fn new(scope: Scope, required: &[u64], packet: &Packet) -> Self {
+        let mut seen = std::collections::BTreeSet::new();
+        Self {
+            scope,
+            required: required
+                .iter()
+                .copied()
+                .filter(|id| seen.insert(*id))
+                .collect(),
+            included: packet.included.clone(),
+        }
+    }
+}
 
 /// Per-turn input ceilings for the two scripted participants, in UTF-8 bytes.
 #[derive(Debug, Clone, Copy)]
@@ -49,7 +74,8 @@ pub struct Review {
 /// Synthetic data belonging to one task. The log stays in the local timeline.
 #[derive(Debug)]
 pub struct Demo {
-    selected: Option<(crate::context::Scope, crate::context::Packet)>,
+    selected: Option<(Scope, Packet)>,
+    selected_review: Option<ReviewProvenance>,
     planner: Run,
     reviewer_limit: usize,
     proposal: String,
@@ -99,6 +125,7 @@ impl Demo {
         let planner = Run::replay(&[Event::Enqueue, Event::Start])?;
         Ok(Self {
             selected: None,
+            selected_review: None,
             planner,
             reviewer_limit,
             proposal: String::new(),

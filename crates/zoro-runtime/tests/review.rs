@@ -119,7 +119,11 @@ fn selected_dispatch_revalidates_and_reuses_the_reply() {
             demo = outcome.demo;
         }
         assert_eq!(calls.load(Ordering::SeqCst), 1);
-        assert!(demo.request_edit().is_ok());
+        assert_eq!(
+            demo.request_edit().unwrap_err(),
+            ApprovalError::ContextRequired
+        );
+        assert!(demo.request_edit_selected(&[1], &[new]).is_ok());
     });
 }
 
