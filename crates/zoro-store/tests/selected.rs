@@ -39,7 +39,7 @@ fn alternate_reviewer_receives_only_the_preview_and_its_reply_is_archived() -> r
     let archive = Archive::open(":memory:")?;
     assert!(archive.save_review(1, &demo)?);
     let saved = archive.load_review(1)?.unwrap();
-    assert_eq!(saved.reply, format!("Received: {}", preview.text));
+    assert_eq!(saved.reply, format!("Received: {}", preview.packet().text));
     assert!(!saved.reply.contains("PRIVATE"));
     Ok(())
 }
@@ -80,17 +80,19 @@ fn selected_inputs_survive_sqlite_round_trip() -> rusqlite::Result<()> {
     assert!(!planner.contains("new decision"));
     assert!(planner.len() <= LIMITS.planner);
     let preview = demo.preview_selected(&[2], &history).unwrap();
-    assert_eq!(preview.included, [(2, 2)]);
-    assert_eq!(preview.skipped_for_size, [3]);
-    assert!(preview.text.ends_with("new decision"));
-    assert!(preview.text.len() <= LIMITS.reviewer);
-    assert!(!preview.text.contains("planner-only"));
-    assert!(!preview.text.contains("PRIVATE"));
+    assert_eq!(preview.scope(), SCOPE);
+    assert_eq!(preview.recipient(), Reviewer);
+    assert_eq!(preview.packet().included, [(2, 2)]);
+    assert_eq!(preview.packet().skipped_for_size, [3]);
+    assert!(preview.packet().text.ends_with("new decision"));
+    assert!(preview.packet().text.len() <= LIMITS.reviewer);
+    assert!(!preview.packet().text.contains("planner-only"));
+    assert!(!preview.packet().text.contains("PRIVATE"));
     assert_eq!(
         demo.handoff_selected(&[2], &history, &preview)
             .unwrap()
             .input,
-        preview.text
+        preview.packet().text
     );
     let request = demo.request_edit_selected(&[2], &history).unwrap();
     demo.decide(&request, Decision::Deny).unwrap();
@@ -98,7 +100,7 @@ fn selected_inputs_survive_sqlite_round_trip() -> rusqlite::Result<()> {
     assert!(archive.save_review(7, &demo)?);
     let saved = archive.load_review(7)?.unwrap();
     assert_eq!(saved.planner_input, planner);
-    assert_eq!(saved.reviewer_input, preview.text);
+    assert_eq!(saved.reviewer_input, preview.packet().text);
     assert!(saved.timeline.contains("PRIVATE"));
     Ok(())
 }

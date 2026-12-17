@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 use zoro_core::{
     Run, State,
     context::{Item, Recipient, Scope},
-    offline::{ApprovalError, ContextLimits, Decision, Demo, HandoffError},
+    offline::{
+        ApprovalError, ContextLimits, Decision, Demo, HandoffError, OfflineReviewer, ProviderError,
+    },
 };
 
 const SCOPE: Scope = Scope {
@@ -54,6 +60,107 @@ fn selected_unreviewed() -> Demo {
     let mut demo = Demo::start_selected(0, LIMITS, SCOPE, &[], &[]).unwrap();
     while demo.advance().unwrap().is_some() {}
     demo
+}
+
+#[derive(Debug)]
+struct CountingReviewer(Arc<AtomicUsize>);
+
+impl OfflineReviewer for CountingReviewer {
+    fn review(&mut self, input: &str) -> Result<String, ProviderError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(format!("Reviewed: {input}"))
+    }
+}
+
+fn selected_ready(history: &[Item<'_>]) -> (Demo, Arc<AtomicUsize>) {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut demo = Demo::start_selected(2, LIMITS, SCOPE, &[], history).unwrap();
+    demo.set_reviewer(CountingReviewer(calls.clone())).unwrap();
+    while demo.advance().unwrap().is_some() {}
+    (demo, calls)
+}
+
+#[test]
+fn preview_from_another_session_is_rejected_before_dispatch() {
+    let history = [note(1, 1, "review only")];
+    let mut same_scope = Demo::start_selected(2, LIMITS, SCOPE, &[], &history).unwrap();
+    while same_scope.advance().unwrap().is_some() {}
+    let foreign_same = same_scope.preview_selected(&[1], &history).unwrap();
+
+    let other_scope = Scope {
+        project: 2,
+        task: 1,
+    };
+    let other_history = [Item {
+        scope: other_scope,
+        ..history[0]
+    }];
+    let mut different_scope =
+        Demo::start_selected(2, LIMITS, other_scope, &[], &other_history).unwrap();
+    while different_scope.advance().unwrap().is_some() {}
+    let foreign_different = different_scope
+        .preview_selected(&[1], &other_history)
+        .unwrap();
+
+    assert_eq!(foreign_same.packet(), foreign_different.packet());
+    assert_ne!(foreign_same.scope(), foreign_different.scope());
+    assert_eq!(foreign_same.recipient(), Recipient::Reviewer);
+    let (mut demo, calls) = selected_ready(&history);
+    assert_eq!(
+        demo.handoff_selected(&[1], &history, &foreign_same)
+            .unwrap_err(),
+        HandoffError::PreviewChanged
+    );
+    assert_eq!(
+        demo.handoff_selected(&[1], &history, &foreign_different)
+            .unwrap_err(),
+        HandoffError::PreviewChanged
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+    let own = demo.preview_selected(&[1], &history).unwrap();
+    demo.handoff_selected(&[1], &history, &own).unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn local_retry_reuses_one_review() {
+    let history = [note(1, 1, "review only")];
+    let (mut demo, calls) = selected_ready(&history);
+    let preview = demo.preview_selected(&[1], &history).unwrap();
+    let first = demo
+        .handoff_selected(&[1], &history, &preview)
+        .unwrap()
+        .reply
+        .clone();
+    let second = demo
+        .handoff_selected(&[1], &history, &preview)
+        .unwrap()
+        .reply
+        .clone();
+    assert_eq!(first, second);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn changed_context_rejects_preview_before_dispatch() {
+    let original = note(1, 1, "review only");
+    let (mut demo, calls) = selected_ready(&[original]);
+    let preview = demo.preview_selected(&[1], &[original]).unwrap();
+    let changed = Item {
+        revision: 2,
+        text: "changed",
+        ..original
+    };
+    assert_eq!(
+        demo.handoff_selected(&[1], &[changed], &preview)
+            .unwrap_err(),
+        HandoffError::PreviewChanged
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    let fresh = demo.preview_selected(&[1], &[changed]).unwrap();
+    demo.handoff_selected(&[1], &[changed], &fresh).unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
 #[test]

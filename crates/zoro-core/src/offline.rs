@@ -3,12 +3,14 @@
 
 use crate::context::{Packet, Scope};
 use crate::{Event, Run, RunError, State};
+use std::sync::Arc;
 mod approval;
 mod provider;
 use provider::ReviewStage;
 pub use provider::{OfflineReviewer, ProviderError, ScriptedReviewer};
 mod selected;
 pub use approval::{ApprovalError, Decision, EditRequest};
+pub use selected::ReviewPreview;
 
 /// Compact, immutable provenance of the selected review input.
 /// The review itself owns the text, so this keeps only IDs and revisions.
@@ -71,10 +73,18 @@ pub struct Review {
     pub run: Run,
 }
 
+/// Selection state bound to one demo by a private identity token.
+#[derive(Debug)]
+struct Selected {
+    scope: Scope,
+    packet: Packet,
+    token: Arc<()>,
+}
+
 /// Synthetic data belonging to one task. The log stays in the local timeline.
 #[derive(Debug)]
 pub struct Demo {
-    selected: Option<(Scope, Packet)>,
+    selected: Option<Selected>,
     selected_review: Option<ReviewProvenance>,
     planner: Run,
     reviewer_limit: usize,
