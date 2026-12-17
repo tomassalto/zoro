@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 use super::{Archive, Demo, Event, State, history};
-use rusqlite::{OptionalExtension, Result, params};
+use rusqlite::{Error, OptionalExtension, Result, params, types::Type};
 
 #[cfg(test)]
 mod tests;
@@ -25,6 +25,20 @@ fn outcome(events: &[Event]) -> Option<Outcome> {
     }
 }
 
+fn decision_text(outcome: &Outcome) -> &'static str {
+    match outcome {
+        Outcome::ApprovedInMemory => "Approved in memory only",
+        Outcome::Denied => "Denied",
+        Outcome::Cancelled => "Cancelled",
+    }
+}
+
+fn invalid(column: usize, message: &str) -> Error {
+    Error::FromSqlConversionFailure(column, Type::Text, message.into())
+}
+
+/// `outcome` is derived from validated edit events. Loading rejects a timeline
+/// whose edit section contradicts that outcome.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ArchivedReview {
     pub timeline: String,
@@ -69,21 +83,42 @@ impl Archive {
     }
 
     pub fn load_review(&self, id: i64) -> Result<Option<ArchivedReview>> {
-        self.0.query_row(
-            "SELECT timeline, planner_input, proposal, reviewer_input, reply, preview,
-             planner_events, reviewer_events, edit_events FROM reviews_v1 WHERE conversation_id = ?1",
-            [id], |row| {
-                let events = |index: usize, states: &[State]| history::decode_run(&row.get::<_,String>(index)?, index, states);
-                let edit_events = events(8, &[State::Completed, State::Failed, State::Cancelled])?;
-                let outcome = outcome(&edit_events).ok_or_else(|| rusqlite::Error::FromSqlConversionFailure(
-                    8, rusqlite::types::Type::Text, "invalid edit decision".into()))?;
-                Ok(ArchivedReview {
-                    timeline: row.get(0)?, planner_input: row.get(1)?, proposal: row.get(2)?,
-                    reviewer_input: row.get(3)?, reply: row.get(4)?, preview: row.get(5)?,
-                    planner_events: events(6, &[State::Completed])?,
-                    reviewer_events: events(7, &[State::Completed])?,
-                    edit_events, outcome,
-                })
-            }).optional()
+        self.0
+            .query_row(
+                "SELECT timeline, planner_input, proposal, reviewer_input, reply, preview,
+                 planner_events, reviewer_events, edit_events FROM reviews_v1
+                 WHERE conversation_id = ?1",
+                [id],
+                |row| {
+                    let timeline: String = row.get(0)?;
+                    let preview: String = row.get(5)?;
+                    let events = |index: usize, states: &[State]| {
+                        history::decode_run(&row.get::<_, String>(index)?, index, states)
+                    };
+                    let edit_events =
+                        events(8, &[State::Completed, State::Failed, State::Cancelled])?;
+                    let outcome =
+                        outcome(&edit_events).ok_or_else(|| invalid(8, "invalid edit decision"))?;
+                    // Rebuild the expected suffix from stored fields; never parse agent text as state.
+                    let expected =
+                        format!("\nSimulated edit: {preview}\n{}", decision_text(&outcome));
+                    if !timeline.ends_with(&expected) {
+                        return Err(invalid(0, "timeline contradicts the validated decision"));
+                    }
+                    Ok(ArchivedReview {
+                        timeline,
+                        planner_input: row.get(1)?,
+                        proposal: row.get(2)?,
+                        reviewer_input: row.get(3)?,
+                        reply: row.get(4)?,
+                        preview,
+                        planner_events: events(6, &[State::Completed])?,
+                        reviewer_events: events(7, &[State::Completed])?,
+                        edit_events,
+                        outcome,
+                    })
+                },
+            )
+            .optional()
     }
 }
