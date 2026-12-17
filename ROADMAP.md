@@ -1,6 +1,6 @@
 # Roadmap and decision gates
 
-**Current phase — offline core.** The selected handoff checks independent participant budgets and revalidates the reviewer preview before dispatch. SQLite archives the actual inputs after a final edit decision. The next experiment compares selection strategies on identical synthetic conversations. Provider experiments outside Zoro do not establish application support.
+**Current phase — offline core.** The offline fixtures cover context selection, reviewer scheduling and local IPC. The [Windows process benchmark](docs/performance/methodology.md#windows-process-benchmark) exercises cooperative cancellation and forced tree cleanup. Live providers remain unverified.
 
 | Gate | Smallest useful check after approval | Decision |
 | --- | --- | --- |

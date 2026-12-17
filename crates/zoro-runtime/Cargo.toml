@@ -9,3 +9,6 @@ repository.workspace = true
 [dependencies]
 tokio = { version = "1", features = ["io-util", "process", "rt", "sync", "time"] }
 zoro-core = { version = "0.1.0", path = "../zoro-core" }
+
+[target."cfg(windows)".dependencies]
+win32job = "2.1"

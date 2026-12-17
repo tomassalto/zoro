@@ -9,6 +9,13 @@ use tokio::{
 
 const DEADLINE: Duration = Duration::from_secs(5);
 
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows::ProcessGroup;
+#[cfg(windows)]
+pub use windows::{Cancellation, Usage};
+
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid mock agent response")
 }
@@ -16,6 +23,8 @@ fn invalid() -> io::Error {
 /// The executable path must come from the trusted build, never a chat message.
 pub struct MockAgent {
     child: Option<Child>,
+    #[cfg(windows)]
+    group: ProcessGroup,
 }
 
 impl MockAgent {
@@ -33,6 +42,8 @@ impl MockAgent {
             .stderr(Stdio::null())
             .kill_on_drop(true)
             .spawn()?;
+        #[cfg(windows)]
+        let group = ProcessGroup::attach(&child)?;
         let handshake = async {
             let mut header = [0; 5];
             child
@@ -48,7 +59,11 @@ impl MockAgent {
         };
         let result = timeout(DEADLINE, handshake).await;
         checked(&mut child, result).await?;
-        Ok(Self { child: Some(child) })
+        Ok(Self {
+            child: Some(child),
+            #[cfg(windows)]
+            group,
+        })
     }
 
     pub fn pid(&self) -> Option<u32> {
@@ -62,6 +77,18 @@ impl MockAgent {
 
     /// Report cancellation only after acknowledgement and verified exit.
     pub async fn cancel(mut self) -> io::Result<()> {
+        #[cfg(windows)]
+        {
+            let report = self.stop_group(DEADLINE).await?;
+            if report.grace_expired || report.acknowledgement.is_none() {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "cooperative cancellation did not finish in time",
+                ));
+            }
+            Ok(())
+        }
+        #[cfg(not(windows))]
         self.exchange(b'C').await.map(|_| ())
     }
 
@@ -71,6 +98,9 @@ impl MockAgent {
             .child
             .take()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "agent closed"))?;
+        // Keep cleanup tied to the in-flight child, even if the caller drops this future.
+        #[cfg(windows)]
+        let guard = self.group.guard.take().ok_or_else(invalid)?;
         let step = async {
             child.stdin.as_mut().unwrap().write_u8(command).await?;
             let frame = read_frame(child.stdout.as_mut().unwrap(), command).await?;
@@ -88,6 +118,10 @@ impl MockAgent {
         let result = timeout(DEADLINE, step).await;
         let frame = checked(&mut child, result).await?;
         if frame.is_some() {
+            #[cfg(windows)]
+            {
+                self.group.guard = Some(guard);
+            }
             self.child = Some(child);
         }
         Ok(frame)
