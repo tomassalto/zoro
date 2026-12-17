@@ -34,7 +34,7 @@ fn alternate_reviewer_receives_only_the_preview_and_its_reply_is_archived() -> r
     while demo.advance().unwrap().is_some() {}
     let preview = demo.preview_selected(&[2], &history).unwrap();
     demo.handoff_selected(&[2], &history, &preview).unwrap();
-    let request = demo.request_edit().unwrap();
+    let request = demo.request_edit_selected(&[2], &history).unwrap();
     demo.decide(&request, Decision::Deny).unwrap();
     let archive = Archive::open(":memory:")?;
     assert!(archive.save_review(1, &demo)?);
@@ -92,7 +92,7 @@ fn selected_inputs_survive_sqlite_round_trip() -> rusqlite::Result<()> {
             .input,
         preview.text
     );
-    let request = demo.request_edit().unwrap();
+    let request = demo.request_edit_selected(&[2], &history).unwrap();
     demo.decide(&request, Decision::Deny).unwrap();
     let archive = Archive::open(":memory:")?;
     assert!(archive.save_review(7, &demo)?);

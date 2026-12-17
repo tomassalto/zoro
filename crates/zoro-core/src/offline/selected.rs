@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-use super::{ContextLimits, Demo, HandoffError, REQUEST, Review};
+use super::{ContextLimits, Demo, HandoffError, REQUEST, Review, ReviewProvenance};
 use crate::context::{Item, Packet, Recipient, Scope, Turn, select_with_base};
 
 impl Demo {
@@ -60,6 +60,32 @@ impl Demo {
         if &current != preview {
             return Err(HandoffError::PreviewChanged);
         }
-        self.dispatch(current.text)
+        let provenance = self.review_provenance(required, &current)?;
+        match (self.selected_review.as_ref(), self.completed_review()) {
+            (Some(existing), Some(review)) => {
+                if existing != &provenance || review.input != current.text {
+                    return Err(HandoffError::PreviewChanged);
+                }
+            }
+            (None, None) => {}
+            _ => return Err(HandoffError::PreviewChanged),
+        }
+        self.dispatch(current.text)?;
+        if self.selected_review.is_none() {
+            self.selected_review = Some(provenance);
+        }
+        self.completed_review().ok_or(HandoffError::PreviewChanged)
+    }
+
+    fn review_provenance(
+        &self,
+        required: &[u64],
+        packet: &Packet,
+    ) -> Result<ReviewProvenance, HandoffError> {
+        let (scope, _) = self
+            .selected
+            .as_ref()
+            .ok_or(HandoffError::ContextRequired)?;
+        Ok(ReviewProvenance::new(*scope, required, packet))
     }
 }

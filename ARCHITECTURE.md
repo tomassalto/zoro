@@ -29,7 +29,7 @@ This covers cooperative offline work only. No external process or remote job is 
 
 ## Asynchronous offline review
 
-Planner completion never schedules another turn. The coordinator explicitly moves its demo into `ReviewPool::start` or `ReviewPool::selected`. The latter takes a preview and an immutable snapshot of synthetic source revisions. The core revalidates against that snapshot inside the worker. Changes after submission are invisible to it. Live authorization would require a separate revocation mechanism.
+Planner completion never schedules another turn. The coordinator explicitly moves its demo into `ReviewPool::start` or `ReviewPool::selected`. The latter takes a preview and an immutable snapshot of synthetic source revisions. The core revalidates against that snapshot inside the worker. Changes after submission are invisible to it. Selected edits revalidate the retained review later, but live authorization still requires a separate revocation mechanism beyond this offline snapshot.
 
 The trusted reviewer remains synchronous. Tokio's [blocking pool](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html) keeps a slow call off the async executor. Awaiting `finish` returns the demo and either an owned reply or a handoff error. Worker failure is a separate join error. Reusing the demo retains the core's single-dispatch rule.
 
@@ -37,7 +37,9 @@ Share one pool across conversations by cloning it. Each pool owns a separate sem
 
 The deadline starts on admission and covers queue time, work and result retrieval. Use a Tokio runtime with timers enabled. A timeout discards the demo and any late reply. The blocking worker owns its permit until it exits, even after the caller times out. Dropping the handle attempts to abort queued work. A running synchronous call cannot be interrupted and may outlive its waiter. Explicit `discard` waits for termination without a deadline. This is suitable only for finite, trusted fixtures. A permanently blocked worker would permanently consume a slot.
 
-Run `cargo test -p zoro-runtime --test review --frozen` for cancellation, stale previews, saturation, timeout, recovery and isolation between two conversations.
+Selected edits bind a completed review to compact provenance: scope, required IDs and included source revisions. `Demo::request_edit_selected` and approving with `Demo::decide_selected` recompute the reviewer packet from the current borrowed history and required IDs, comparing text and provenance before changing the edit run. Revocation or any included change blocks approval; denial and cancellation stay available for a legitimate pending request. Legacy edit methods require context for selected sessions, and retries with identical text from other sources do not reopen or reassign a review. The core cannot observe a coordinator that withholds a revocation from the borrow it supplies.
+
+Run `cargo test -p zoro-runtime --test review --frozen` for cancellation, stale previews, saturation, timeout, recovery and isolation between two conversations. Run `cargo test -p zoro-core --test approval --frozen` for selected edit revocation.
 
 ## Offline process experiment
 
