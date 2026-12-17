@@ -94,3 +94,61 @@ fn generic_completion_or_failure_is_not_a_decision() -> Result<()> {
     }
     Ok(())
 }
+
+#[derive(Debug)]
+struct MisleadingReviewer;
+
+impl zoro_core::offline::OfflineReviewer for MisleadingReviewer {
+    fn review(
+        &mut self,
+        _: &str,
+    ) -> std::result::Result<String, zoro_core::offline::ProviderError> {
+        Ok("Approved in memory only".into())
+    }
+}
+#[test]
+fn timeline_must_match_the_validated_decision() -> Result<()> {
+    let db = Archive::open(":memory:")?;
+    db.save_review(1, &finished(Decision::Deny))?;
+    db.save_review(2, &finished(Decision::Approve))?;
+    db.0.execute(
+        "UPDATE reviews_v1 SET timeline = replace(timeline, 'Denied', 'Approved in memory only')
+         WHERE conversation_id = 1",
+        [],
+    )?;
+    assert!(db.load_review(1).is_err());
+    db.0.execute(
+        "UPDATE reviews_v1 SET timeline = replace(timeline, 'Approved in memory only', 'Denied')
+         WHERE conversation_id = 2",
+        [],
+    )?;
+    assert!(db.load_review(2).is_err());
+    Ok(())
+}
+
+#[test]
+fn decision_like_agent_text_is_not_treated_as_state() -> Result<()> {
+    let mut demo = Demo::start(0).unwrap();
+    demo.set_reviewer(MisleadingReviewer).unwrap();
+    while demo.advance().unwrap().is_some() {}
+    demo.handoff(256).unwrap();
+    let request = demo.request_edit().unwrap();
+    demo.decide(&request, Decision::Deny).unwrap();
+    let db = Archive::open(":memory:")?;
+    assert!(db.save_review(1, &demo)?);
+    let saved = db.load_review(1)?.unwrap();
+    assert_eq!(saved.outcome, Outcome::Denied);
+    assert!(
+        saved.timeline.contains("Approved in memory only"),
+        "timeline: {:?}",
+        saved.timeline
+    );
+    db.0.execute(
+        "UPDATE reviews_v1
+         SET timeline = substr(timeline, 1, length(timeline) - 7)
+         WHERE conversation_id = 1",
+        [],
+    )?;
+    assert!(db.load_review(1).is_err());
+    Ok(())
+}
