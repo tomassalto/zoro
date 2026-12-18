@@ -1,5 +1,9 @@
 # Zoro
 
+## Offline walkthrough
+
+Run `cargo run -p zoro-store --example offline_demo --frozen` from the repository root. The example uses scripted planner and reviewer data, prints the exact reviewer input, records a denied edit and a separately cancelled run, then reopens `target/zoro-offline-demo.sqlite` and checks the archived decisions and events. No AI account, credentials or network connection is needed after Cargo dependencies are available locally. Pass a database path as the first argument after `--` to use a different file. The default is under Cargo's ignored `target` directory.
+
 ![Zoro — One workspace. Multiple agents.](assets/brand/banner.png)
 
 Zoro is a Windows desktop project for coordinating coding agents in one conversation. The goal is to let you inspect what each agent receives and decide when it may act.
