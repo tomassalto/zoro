@@ -33,3 +33,19 @@ jobs:
         run: cargo test -p zoro-core --example context_bench --frozen
       - name: Build release
         run: cargo build --workspace --release --frozen
+
+  gpui-spike:
+    name: Windows / GPUI spike
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt
+      - name: Check prototype formatting
+        run: cargo fmt --manifest-path experiments/gpui-windows/Cargo.toml -- --check
+      - name: Compile prototype
+        run: cargo check --manifest-path experiments/gpui-windows/Cargo.toml --locked
