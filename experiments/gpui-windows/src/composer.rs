@@ -1,0 +1,382 @@
+//! Experimental native multiline input. Based on GPUI 0.3.0's Apache-2.0
+//! `examples/input.rs`; deliberately scoped to the Windows feasibility spike.
+
+use std::ops::Range;
+
+use gpui::{
+    App, Bounds, Context, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler,
+    FocusHandle, Focusable, GlobalElementId, InteractiveElement, IntoElement, LayoutId, PaintQuad,
+    Pixels, Point, Render, Role, ShapedLine, SharedString, Style, Styled, TextRun, UTF16Selection,
+    Window, actions, div, fill, point, prelude::*, px, relative, rgb, size,
+};
+
+actions!(composer, [Backspace, InsertNewline, Paste]);
+
+fn utf8_offset(text: &str, utf16: usize) -> usize {
+    let mut units = 0;
+    for (index, ch) in text.char_indices() {
+        if units >= utf16 || units + ch.len_utf16() > utf16 {
+            return index;
+        }
+        units += ch.len_utf16();
+    }
+    text.len()
+}
+
+pub struct Composer {
+    focus: FocusHandle,
+    text: String,
+    selection: Range<usize>,
+    marked: Option<Range<usize>>,
+}
+
+impl Composer {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            focus: cx.focus_handle(),
+            text: String::new(),
+            selection: 0..0,
+            marked: None,
+        }
+    }
+
+    fn utf8_offset(&self, utf16: usize) -> usize {
+        utf8_offset(&self.text, utf16)
+    }
+
+    fn utf16_offset(&self, utf8: usize) -> usize {
+        self.text[..utf8].encode_utf16().count()
+    }
+
+    fn range_from_utf16(&self, range: Range<usize>) -> Range<usize> {
+        self.utf8_offset(range.start)..self.utf8_offset(range.end)
+    }
+
+    fn range_to_utf16(&self, range: Range<usize>) -> Range<usize> {
+        self.utf16_offset(range.start)..self.utf16_offset(range.end)
+    }
+
+    fn replace(
+        &mut self,
+        range: Range<usize>,
+        value: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.text.replace_range(range.clone(), value);
+        let cursor = range.start + value.len();
+        self.selection = cursor..cursor;
+        self.marked = None;
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
+        let range = if self.selection.is_empty() && self.selection.start > 0 {
+            let previous = self.text[..self.selection.start]
+                .char_indices()
+                .last()
+                .map_or(0, |(index, _)| index);
+            previous..self.selection.start
+        } else {
+            self.selection.clone()
+        };
+        self.replace(range, "", window, cx);
+    }
+
+    fn newline(&mut self, _: &InsertNewline, window: &mut Window, cx: &mut Context<Self>) {
+        self.replace(self.selection.clone(), "\n", window, cx);
+    }
+
+    fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            self.replace(self.selection.clone(), &text, window, cx);
+        }
+    }
+}
+
+impl Focusable for Composer {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl EntityInputHandler for Composer {
+    fn text_for_range(
+        &mut self,
+        range: Range<usize>,
+        actual: &mut Option<Range<usize>>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<String> {
+        let range = self.range_from_utf16(range);
+        actual.replace(self.range_to_utf16(range.clone()));
+        Some(self.text[range].to_owned())
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _: bool,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        Some(UTF16Selection {
+            range: self.range_to_utf16(self.selection.clone()),
+            reversed: false,
+        })
+    }
+
+    fn set_selected_text_range(
+        &mut self,
+        range: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.selection = self.range_from_utf16(range);
+        window.notify_text_selection_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn text_length_utf16(&mut self, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
+        Some(self.text.encode_utf16().count())
+    }
+
+    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
+        self.marked.clone().map(|range| self.range_to_utf16(range))
+    }
+
+    fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.marked = None;
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        value: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let range = range
+            .map(|range| self.range_from_utf16(range))
+            .or_else(|| self.marked.clone())
+            .unwrap_or_else(|| self.selection.clone());
+        self.replace(range, value, window, cx);
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        value: &str,
+        selected: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let range = range
+            .map(|range| self.range_from_utf16(range))
+            .or_else(|| self.marked.clone())
+            .unwrap_or_else(|| self.selection.clone());
+        let start = range.start;
+        self.replace(range, value, window, cx);
+        if !value.is_empty() {
+            self.marked = Some(start..start + value.len());
+        }
+        if let Some(selected) = selected {
+            let base = self.utf16_offset(start);
+            let length = value.encode_utf16().count();
+            self.selection = self.range_from_utf16(
+                base + selected.start.min(length)..base + selected.end.min(length),
+            );
+        }
+        window.notify_text_selection_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        _: Range<usize>,
+        _: Bounds<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        None
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        _: Point<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<usize> {
+        None
+    }
+}
+
+struct ComposerElement {
+    composer: Entity<Composer>,
+}
+
+struct Prepaint {
+    lines: Vec<ShapedLine>,
+    cursor: Option<PaintQuad>,
+}
+
+impl Element for ComposerElement {
+    type RequestLayoutState = ();
+    type PrepaintState = Prepaint;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let mut style = Style::default();
+        style.size.width = relative(1.).into();
+        style.size.height = (window.line_height() * 3.).into();
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Prepaint {
+        let composer = self.composer.read(cx);
+        let style = window.text_style();
+        let font_size = style.font_size.to_pixels(window.rem_size());
+        let source = if composer.text.is_empty() {
+            "Type a message…"
+        } else {
+            &composer.text
+        };
+        let lines = source
+            .split('\n')
+            .map(|line| {
+                let text: SharedString = line.to_owned().into();
+                let run = TextRun {
+                    len: text.len(),
+                    font: style.font(),
+                    color: style.color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                window
+                    .text_system()
+                    .shape_line(text, font_size, &[run], None)
+            })
+            .collect::<Vec<_>>();
+        let before = &composer.text[..composer.selection.end];
+        let row = before.bytes().filter(|byte| *byte == b'\n').count().min(2);
+        let column = before
+            .rsplit('\n')
+            .next()
+            .unwrap_or("")
+            .len()
+            .min(lines[row].text.len());
+        let cursor = if composer.focus.is_focused(window) {
+            Some(fill(
+                Bounds::new(
+                    point(
+                        bounds.left() + lines[row].x_for_index(column),
+                        bounds.top() + window.line_height() * row as f32,
+                    ),
+                    size(px(2.), window.line_height()),
+                ),
+                rgb(0xf5f5f7),
+            ))
+        } else {
+            None
+        };
+        Prepaint { lines, cursor }
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        prepaint: &mut Prepaint,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let focus = self.composer.read(cx).focus.clone();
+        window.handle_input(
+            &focus,
+            ElementInputHandler::new(bounds, self.composer.clone()),
+            cx,
+        );
+        for (index, line) in prepaint.lines.iter().take(3).enumerate() {
+            line.paint(
+                point(
+                    bounds.left(),
+                    bounds.top() + window.line_height() * index as f32,
+                ),
+                window.line_height(),
+                gpui::TextAlign::Left,
+                None,
+                window,
+                cx,
+            )
+            .unwrap();
+        }
+        if let Some(cursor) = prepaint.cursor.take() {
+            window.paint_quad(cursor);
+        }
+    }
+}
+
+impl Render for Composer {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let focus = self.focus.clone();
+        div()
+            .id("composer")
+            .focusable()
+            .tab_stop(true)
+            .role(Role::MultilineTextInput)
+            .aria_label("Draft message")
+            .aria_value(self.text.clone())
+            .aria_placeholder("Type a message…")
+            .key_context("ZoroComposer")
+            .track_focus(&focus)
+            .on_click(cx.listener(|view, _, window, cx| window.focus(&view.focus, cx)))
+            .on_action(cx.listener(Self::backspace))
+            .on_action(cx.listener(Self::newline))
+            .on_action(cx.listener(Self::paste))
+            .p_2()
+            .bg(rgb(0x252b38))
+            .text_color(rgb(0xf5f5f7))
+            .child(ComposerElement {
+                composer: cx.entity(),
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::utf8_offset;
+
+    #[test]
+    fn utf16_offsets_preserve_non_ascii_boundaries() {
+        let text = "a😀ñ";
+        assert_eq!(utf8_offset(text, 1), 1);
+        assert_eq!(utf8_offset(text, 2), 1);
+        assert_eq!(utf8_offset(text, 3), 5);
+        assert_eq!(utf8_offset(text, 4), 7);
+    }
+}

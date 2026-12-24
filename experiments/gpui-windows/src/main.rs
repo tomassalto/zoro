@@ -1,7 +1,9 @@
+mod composer;
+
 use gpui::{
-    App, AppContext, Bounds, Context, FocusHandle, InteractiveElement, IntoElement, KeyBinding,
-    ParentElement, QuitMode, Render, Role, StatefulInteractiveElement, Styled, TaskExt, Toggled,
-    Window, WindowBounds, WindowOptions, actions, div, px, rgb, size,
+    App, AppContext, Bounds, Context, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    KeyBinding, ParentElement, QuitMode, Render, Role, StatefulInteractiveElement, Styled, TaskExt,
+    Toggled, Window, WindowBounds, WindowOptions, actions, div, px, rgb, size,
 };
 use gpui_platform::application;
 use zoro_core::{
@@ -14,6 +16,8 @@ actions!(zoro_preview, [Tab, TabPrev, TogglePacket]);
 struct ZoroPreview {
     show_packet: bool,
     focus_handle: FocusHandle,
+    toggle_focus: FocusHandle,
+    composer: gpui::Entity<composer::Composer>,
     story: Story,
 }
 
@@ -100,6 +104,7 @@ impl Render for ZoroPreview {
             .key_context("PacketToggle")
             .focusable()
             .tab_stop(true)
+            .track_focus(&self.toggle_focus)
             .role(Role::Switch)
             .aria_label(if self.show_packet {
                 "Hide reviewer packet"
@@ -137,9 +142,22 @@ impl Render for ZoroPreview {
             .role(Role::Application)
             .aria_label("Zoro offline simulation")
             .track_focus(&self.focus_handle)
-            .on_action(cx.listener(|_, _: &Tab, window, cx| window.focus_next(cx)))
-            .on_action(cx.listener(|_, _: &TabPrev, window, cx| window.focus_prev(cx)))
+            .on_action(cx.listener(|view, _: &Tab, window, cx| {
+                if view.composer.read(cx).focus_handle(cx).is_focused(window) {
+                    window.focus(&view.toggle_focus, cx);
+                } else {
+                    window.focus(&view.composer.read(cx).focus_handle(cx), cx);
+                }
+            }))
+            .on_action(cx.listener(|view, _: &TabPrev, window, cx| {
+                if view.toggle_focus.is_focused(window) {
+                    window.focus(&view.composer.read(cx).focus_handle(cx), cx);
+                } else {
+                    window.focus(&view.toggle_focus, cx);
+                }
+            }))
             .size_full()
+            .overflow_y_scroll()
             .bg(rgb(0x151923))
             .text_color(rgb(0xf5f5f7))
             .p_6()
@@ -147,6 +165,8 @@ impl Render for ZoroPreview {
             .flex_col()
             .gap_4()
             .child("Zoro · Offline simulation")
+            .child("Draft · local only")
+            .child(self.composer.clone())
             .child(timeline)
             .child(toggle)
             .child(
@@ -171,6 +191,9 @@ fn main() {
                 KeyBinding::new("shift-tab", TabPrev, None),
                 KeyBinding::new("enter", TogglePacket, Some("PacketToggle")),
                 KeyBinding::new("space", TogglePacket, Some("PacketToggle")),
+                KeyBinding::new("enter", composer::InsertNewline, Some("ZoroComposer")),
+                KeyBinding::new("backspace", composer::Backspace, Some("ZoroComposer")),
+                KeyBinding::new("ctrl-v", composer::Paste, Some("ZoroComposer")),
             ]);
             let bounds = Bounds::centered(None, size(px(800.0), px(600.0)), cx);
             cx.open_window(
@@ -185,6 +208,8 @@ fn main() {
                         ZoroPreview {
                             show_packet: false,
                             focus_handle,
+                            toggle_focus: cx.focus_handle(),
+                            composer: cx.new(composer::Composer::new),
                             story,
                         }
                     })
