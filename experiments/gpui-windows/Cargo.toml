@@ -1,0 +1,13 @@
+[workspace]
+
+[package]
+name = "zoro-gpui-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+unicode-segmentation = "=1.14.0"
+zoro-core = { path = "../../crates/zoro-core" }
