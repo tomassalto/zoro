@@ -4,10 +4,11 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Bounds, Context, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler,
-    FocusHandle, Focusable, GlobalElementId, InteractiveElement, IntoElement, LayoutId, PaintQuad,
-    Pixels, Point, Render, Role, ShapedLine, SharedString, Style, Styled, TextRun, UTF16Selection,
-    Window, actions, div, fill, point, prelude::*, px, relative, rgb, rgba, size,
+    App, Bounds, ClickEvent, Context, Element, ElementId, ElementInputHandler, Entity,
+    EntityInputHandler, FocusHandle, Focusable, GlobalElementId, InteractiveElement, IntoElement,
+    LayoutId, PaintQuad, Pixels, Point, Render, Role, ShapedLine, SharedString, Style, Styled,
+    TextRun, UTF16Selection, Window, actions, div, fill, point, prelude::*, px, relative, rgb,
+    rgba, size,
 };
 
 actions!(
@@ -55,6 +56,22 @@ pub struct Composer {
     selection: Range<usize>,
     selection_reversed: bool,
     marked: Option<Range<usize>>,
+    layout: Option<LayoutSnapshot>,
+}
+
+struct LayoutSnapshot {
+    text: String,
+    bounds: Bounds<Pixels>,
+    line_height: Pixels,
+    lines: Vec<ShapedLine>,
+}
+
+fn line_column(text: &str, offset: usize) -> (usize, usize) {
+    let before = &text[..offset];
+    (
+        before.bytes().filter(|byte| *byte == b'\n').count(),
+        before.rsplit('\n').next().unwrap_or("").len(),
+    )
 }
 
 impl Composer {
@@ -65,6 +82,7 @@ impl Composer {
             selection: 0..0,
             selection_reversed: false,
             marked: None,
+            layout: None,
         }
     }
 
@@ -179,6 +197,36 @@ impl Composer {
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
     }
+
+    fn index_for_point(&self, point: Point<Pixels>) -> Option<usize> {
+        let layout = self
+            .layout
+            .as_ref()
+            .filter(|layout| layout.text == self.text)?;
+        let row = (((point.y - layout.bounds.top()) / layout.line_height).floor() as usize)
+            .min(layout.lines.len().saturating_sub(1));
+        let line = layout.lines.get(row)?;
+        let line_start = self
+            .text
+            .split('\n')
+            .take(row)
+            .map(|line| line.len() + 1)
+            .sum::<usize>();
+        Some(line_start + line.closest_index_for_x(point.x - layout.bounds.left()))
+    }
+
+    fn click(&mut self, event: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        let position = match event {
+            ClickEvent::Mouse(mouse) => Some(mouse.up.position),
+            ClickEvent::Touch(touch) => Some(touch.position),
+            ClickEvent::Keyboard(_) => None,
+        };
+        if let Some(index) = position.and_then(|point| self.index_for_point(point)) {
+            self.move_to(index, window, cx);
+        }
+        window.request_virtual_keyboard();
+    }
 }
 
 impl Focusable for Composer {
@@ -283,21 +331,82 @@ impl EntityInputHandler for Composer {
 
     fn bounds_for_range(
         &mut self,
-        _: Range<usize>,
+        range: Range<usize>,
         _: Bounds<Pixels>,
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        None
+        let layout = self
+            .layout
+            .as_ref()
+            .filter(|layout| layout.text == self.text)?;
+        let range = self.range_from_utf16(range);
+        let (start_row, start_column) = line_column(&self.text, range.start);
+        let (end_row, end_column) = line_column(&self.text, range.end);
+        if start_row != end_row {
+            return None;
+        }
+        let line = layout.lines.get(start_row)?;
+        let start = line.x_for_index(start_column);
+        let end = line.x_for_index(end_column);
+        Some(Bounds::from_corners(
+            point(
+                layout.bounds.left() + start,
+                layout.bounds.top() + layout.line_height * start_row as f32,
+            ),
+            point(
+                layout.bounds.left() + end.max(start + px(1.)),
+                layout.bounds.top() + layout.line_height * (start_row + 1) as f32,
+            ),
+        ))
+    }
+
+    fn selection_bounds_for_range(
+        &mut self,
+        range: Range<usize>,
+        _: Bounds<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Vec<Bounds<Pixels>> {
+        let Some(layout) = self
+            .layout
+            .as_ref()
+            .filter(|layout| layout.text == self.text)
+        else {
+            return Vec::new();
+        };
+        let range = self.range_from_utf16(range);
+        let mut result = Vec::new();
+        let mut line_start = 0;
+        for (row, line) in layout.lines.iter().enumerate() {
+            let line_end = line_start + line.text.len();
+            let start = range.start.max(line_start).min(line_end);
+            let end = range.end.max(line_start).min(line_end);
+            if start < end {
+                result.push(Bounds::from_corners(
+                    point(
+                        layout.bounds.left() + line.x_for_index(start - line_start),
+                        layout.bounds.top() + layout.line_height * row as f32,
+                    ),
+                    point(
+                        layout.bounds.left() + line.x_for_index(end - line_start),
+                        layout.bounds.top() + layout.line_height * (row + 1) as f32,
+                    ),
+                ));
+            }
+            line_start = line_end + 1;
+        }
+        result
     }
 
     fn character_index_for_point(
         &mut self,
-        _: Point<Pixels>,
+        point: Point<Pixels>,
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<usize> {
-        None
+        self.index_for_point(point)
+            .map(|index| self.utf16_offset(index))
     }
 }
 
@@ -306,6 +415,7 @@ struct ComposerElement {
 }
 
 struct Prepaint {
+    text: String,
     lines: Vec<ShapedLine>,
     selection: Vec<PaintQuad>,
     cursor: Option<PaintQuad>,
@@ -417,6 +527,7 @@ impl Element for ComposerElement {
             None
         };
         Prepaint {
+            text: composer.text.clone(),
             lines,
             selection,
             cursor,
@@ -459,6 +570,14 @@ impl Element for ComposerElement {
         if let Some(cursor) = prepaint.cursor.take() {
             window.paint_quad(cursor);
         }
+        self.composer.update(cx, |composer, _| {
+            composer.layout = Some(LayoutSnapshot {
+                text: prepaint.text.clone(),
+                bounds,
+                line_height: window.line_height(),
+                lines: prepaint.lines.iter().take(3).cloned().collect(),
+            });
+        });
     }
 }
 
@@ -475,7 +594,7 @@ impl Render for Composer {
             .aria_placeholder("Type a message…")
             .key_context("ZoroComposer")
             .track_focus(&focus)
-            .on_click(cx.listener(|view, _, window, cx| window.focus(&view.focus, cx)))
+            .on_click(cx.listener(Self::click))
             .on_action(cx.listener(Self::backspace))
             .on_action(cx.listener(Self::newline))
             .on_action(cx.listener(Self::paste))
@@ -495,7 +614,7 @@ impl Render for Composer {
 
 #[cfg(test)]
 mod tests {
-    use super::{next_boundary, previous_boundary, utf8_offset};
+    use super::{line_column, next_boundary, previous_boundary, utf8_offset};
 
     #[test]
     fn utf16_offsets_preserve_non_ascii_boundaries() {
@@ -511,5 +630,11 @@ mod tests {
         let text = "a😀ñ";
         assert_eq!(previous_boundary(text, 5), 1);
         assert_eq!(next_boundary(text, 1), 5);
+    }
+
+    #[test]
+    fn line_column_counts_bytes_after_newlines() {
+        assert_eq!(line_column("ñ\n😀x", 2), (0, 2));
+        assert_eq!(line_column("ñ\n😀x", 7), (1, 4));
     }
 }

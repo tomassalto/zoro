@@ -39,4 +39,10 @@ This is a feasibility result, not a production editor. At this revision, real IM
 
 The composer now supports Left, Right, Shift+Left, Shift+Right and Ctrl+A. In the running Windows window, selecting the trailing emoji in `café 😀` with Shift+Left and typing `!` produced `café !`; Ctrl+A followed by typing replaced the entire draft. The selection highlight was visible in a separate screenshot. A unit test checks that arrow boundaries do not split a UTF-8 emoji. Formatting, Clippy with warnings denied, three unit tests and a debug build passed locally.
 
-The selection uses Unicode scalar boundaries rather than full grapheme clusters, and visual selection, pointer caret placement and clipboard paste have not been exercised beyond this case. The paste shortcut is wired to GPUI's clipboard API, but it was not manually tested because that would read or change the user's current clipboard. These are still editor acceptance gaps.
+The selection uses Unicode scalar boundaries rather than full grapheme clusters. At this revision, pointer caret placement and clipboard paste had not been exercised. The paste shortcut is wired to GPUI's clipboard API, but it was not manually tested because that would read or change the user's current clipboard. These are still editor acceptance gaps.
+
+## Caret geometry · 24 December 2026
+
+The draft now caches the shaped geometry of its three visible lines. It supplies UTF-16 range bounds and point-to-character positions to GPUI's native input handler, and a mouse click moves the caret to the nearest shaped character. In the running Windows window, clicking between the `b` and `c` in `abcdef` and typing `X` produced `abXcdef`. Four local unit tests, Clippy with warnings denied, formatting and the debug build passed.
+
+The cache is discarded for native queries whenever its text differs from the current draft, so stale glyph positions are not returned after an edit. Geometry for text beyond the three visible lines is intentionally unavailable. Native IME candidate placement has not been observed; the geometry API and mouse click result alone do not establish IME correctness. The composer still lacks wrapped lines, grapheme-cluster movement and pointer drag selection.
