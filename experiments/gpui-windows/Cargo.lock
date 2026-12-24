@@ -5969,6 +5969,7 @@ version = "0.0.0"
 dependencies = [
  "gpui",
  "gpui_platform",
+ "unicode-segmentation",
  "zoro-core",
 ]
 

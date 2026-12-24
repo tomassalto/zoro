@@ -9,4 +9,5 @@ publish = false
 [dependencies]
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
+unicode-segmentation = "=1.14.0"
 zoro-core = { path = "../../crates/zoro-core" }

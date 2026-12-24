@@ -2,6 +2,7 @@
 //! `examples/input.rs`; deliberately scoped to the Windows feasibility spike.
 
 use std::ops::Range;
+use unicode_segmentation::UnicodeSegmentation;
 
 use gpui::{
     App, Bounds, ClickEvent, Context, Element, ElementId, ElementInputHandler, Entity,
@@ -37,17 +38,26 @@ fn utf8_offset(text: &str, utf16: usize) -> usize {
 }
 
 fn previous_boundary(text: &str, offset: usize) -> usize {
-    text[..offset]
-        .char_indices()
+    text.grapheme_indices(true)
+        .rev()
+        .find_map(|(index, _)| (index < offset).then_some(index))
+        .unwrap_or(0)
+}
+
+fn floor_boundary(text: &str, offset: usize) -> usize {
+    if offset >= text.len() {
+        return text.len();
+    }
+    text.grapheme_indices(true)
+        .take_while(|(index, _)| *index <= offset)
         .last()
         .map_or(0, |(index, _)| index)
 }
 
 fn next_boundary(text: &str, offset: usize) -> usize {
-    text[offset..]
-        .chars()
-        .next()
-        .map_or(text.len(), |ch| offset + ch.len_utf8())
+    text.grapheme_indices(true)
+        .find_map(|(index, _)| (index > offset).then_some(index))
+        .unwrap_or(text.len())
 }
 
 pub struct Composer {
@@ -212,7 +222,10 @@ impl Composer {
             .take(row)
             .map(|line| line.len() + 1)
             .sum::<usize>();
-        Some(line_start + line.closest_index_for_x(point.x - layout.bounds.left()))
+        Some(floor_boundary(
+            &self.text,
+            line_start + line.closest_index_for_x(point.x - layout.bounds.left()),
+        ))
     }
 
     fn click(&mut self, event: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -614,7 +627,7 @@ impl Render for Composer {
 
 #[cfg(test)]
 mod tests {
-    use super::{line_column, next_boundary, previous_boundary, utf8_offset};
+    use super::{floor_boundary, line_column, next_boundary, previous_boundary, utf8_offset};
 
     #[test]
     fn utf16_offsets_preserve_non_ascii_boundaries() {
@@ -630,6 +643,17 @@ mod tests {
         let text = "a😀ñ";
         assert_eq!(previous_boundary(text, 5), 1);
         assert_eq!(next_boundary(text, 1), 5);
+    }
+
+    #[test]
+    fn cursor_moves_by_grapheme_cluster() {
+        let text = "e\u{301}👨‍👩‍👧‍👦x";
+        let family_end = text.len() - 1;
+        assert_eq!(next_boundary(text, 0), "e\u{301}".len());
+        assert_eq!(previous_boundary(text, family_end), "e\u{301}".len());
+        assert_eq!(next_boundary(text, "e\u{301}".len()), family_end);
+        assert_eq!(floor_boundary(text, 1), 0);
+        assert_eq!(floor_boundary(text, text.len()), text.len());
     }
 
     #[test]

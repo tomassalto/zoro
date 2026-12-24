@@ -46,3 +46,9 @@ The selection uses Unicode scalar boundaries rather than full grapheme clusters.
 The draft now caches the shaped geometry of its three visible lines. It supplies UTF-16 range bounds and point-to-character positions to GPUI's native input handler, and a mouse click moves the caret to the nearest shaped character. In the running Windows window, clicking between the `b` and `c` in `abcdef` and typing `X` produced `abXcdef`. Four local unit tests, Clippy with warnings denied, formatting and the debug build passed.
 
 The cache is discarded for native queries whenever its text differs from the current draft, so stale glyph positions are not returned after an edit. Geometry for text beyond the three visible lines is intentionally unavailable. Native IME candidate placement has not been observed; the geometry API and mouse click result alone do not establish IME correctness. The composer still lacks wrapped lines, grapheme-cluster movement and pointer drag selection.
+
+## Grapheme editing · 24 December 2026
+
+The experimental crate now declares the already locked `unicode-segmentation` 1.14.0 dependency (MIT OR Apache-2.0). Left/Right, Shift+Left/Right and Backspace use extended grapheme boundaries instead of Unicode scalar boundaries. Mouse caret placement snaps to a grapheme start while preserving a click after the final grapheme. Cargo updated the experiment's separate lockfile offline; no new package was downloaded for this change.
+
+In the running Windows window, Backspace removed `e` plus a combining acute accent in one action, and removed `👨‍👩‍👧‍👦` in one action. Five local unit tests, Clippy with warnings denied and formatting passed. This verifies those two cases only. IME composition, pointer drag selection, paste, undo, long text and Narrator remain open.
