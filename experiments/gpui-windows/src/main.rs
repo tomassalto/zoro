@@ -1,7 +1,7 @@
 use gpui::{
-    App, AppContext, Bounds, Context, InteractiveElement, IntoElement, ParentElement, QuitMode,
-    Render, StatefulInteractiveElement, Styled, TaskExt, Window, WindowBounds, WindowOptions, div,
-    px, rgb, size,
+    App, AppContext, Bounds, Context, FocusHandle, InteractiveElement, IntoElement, KeyBinding,
+    ParentElement, QuitMode, Render, Role, StatefulInteractiveElement, Styled, TaskExt, Toggled,
+    Window, WindowBounds, WindowOptions, actions, div, px, rgb, size,
 };
 use gpui_platform::application;
 use zoro_core::{
@@ -9,8 +9,11 @@ use zoro_core::{
     offline::{ContextLimits, Decision, Demo},
 };
 
+actions!(zoro_preview, [Tab, TabPrev, TogglePacket]);
+
 struct ZoroPreview {
     show_packet: bool,
+    focus_handle: FocusHandle,
     story: Story,
 }
 
@@ -88,10 +91,24 @@ impl Render for ZoroPreview {
         }
         let toggle = div()
             .id("reviewer-packet-toggle")
+            .key_context("PacketToggle")
+            .focusable()
+            .tab_stop(true)
+            .role(Role::Switch)
+            .aria_label("Show reviewer packet")
+            .aria_toggled(if self.show_packet {
+                Toggled::True
+            } else {
+                Toggled::False
+            })
             .p_3()
             .bg(rgb(0x34445e))
             .cursor_pointer()
             .on_click(cx.listener(|view, _, _, cx| {
+                view.show_packet = !view.show_packet;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|view, _: &TogglePacket, _, cx| {
                 view.show_packet = !view.show_packet;
                 cx.notify();
             }))
@@ -106,6 +123,12 @@ impl Render for ZoroPreview {
             "Reviewer packet hidden".to_owned()
         };
         div()
+            .id("root")
+            .role(Role::Application)
+            .aria_label("Zoro offline simulation")
+            .track_focus(&self.focus_handle)
+            .on_action(cx.listener(|_, _: &Tab, window, cx| window.focus_next(cx)))
+            .on_action(cx.listener(|_, _: &TabPrev, window, cx| window.focus_prev(cx)))
             .size_full()
             .bg(rgb(0x151923))
             .text_color(rgb(0xf5f5f7))
@@ -127,16 +150,27 @@ fn main() {
     application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(|cx: &mut App| {
+            cx.bind_keys([
+                KeyBinding::new("tab", Tab, None),
+                KeyBinding::new("shift-tab", TabPrev, None),
+                KeyBinding::new("enter", TogglePacket, Some("PacketToggle")),
+                KeyBinding::new("space", TogglePacket, Some("PacketToggle")),
+            ]);
             let bounds = Bounds::centered(None, size(px(800.0), px(600.0)), cx);
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     ..Default::default()
                 },
-                |_, cx| {
-                    cx.new(|_| ZoroPreview {
-                        show_packet: false,
-                        story,
+                |window, cx| {
+                    cx.new(|cx| {
+                        let focus_handle = cx.focus_handle();
+                        window.focus(&focus_handle, cx);
+                        ZoroPreview {
+                            show_packet: false,
+                            focus_handle,
+                            story,
+                        }
                     })
                 },
             )
