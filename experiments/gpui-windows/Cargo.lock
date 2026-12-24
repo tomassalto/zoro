@@ -5960,11 +5960,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "zoro-core"
+version = "0.1.0"
+
+[[package]]
 name = "zoro-gpui-spike"
 version = "0.0.0"
 dependencies = [
  "gpui",
  "gpui_platform",
+ "zoro-core",
 ]
 
 [[package]]

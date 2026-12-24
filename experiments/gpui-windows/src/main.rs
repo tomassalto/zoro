@@ -4,30 +4,81 @@ use gpui::{
     px, rgb, size,
 };
 use gpui_platform::application;
+use zoro_core::{
+    context::{Item, Recipient, Scope},
+    offline::{ContextLimits, Decision, Demo},
+};
 
 struct ZoroPreview {
     show_packet: bool,
+    story: Story,
 }
 
-const REVIEWER_PACKET: &str = "Goal: prevent duplicate records.\nPinned: preserve the public API.\nProposal: check for an existing record before inserting.\nEvidence: log #1 (local only).\nReview: check concurrent writes.";
+struct Story {
+    planner_input: String,
+    proposal: String,
+    reviewer_input: String,
+    reviewer_reply: String,
+    timeline: String,
+}
 
-const ROWS: [(&str, &str); 4] = [
-    ("You", "Prevent duplicate records. Preserve the public API."),
-    (
-        "Planner · simulated",
-        "Check for an existing record before inserting.",
-    ),
-    (
-        "Reviewer · simulated",
-        "A unique index also protects concurrent writes.",
-    ),
-    ("You", "Denied the proposed edit. No file was changed."),
-];
+fn offline_story() -> Result<Story, String> {
+    let scope = Scope {
+        project: 1,
+        task: 1,
+    };
+    let reviewer = [Recipient::Reviewer];
+    let history = [Item {
+        scope,
+        source: 1,
+        revision: 1,
+        recipients: &reviewer,
+        text: "Synthetic concurrency note: protect the insert with a unique index.",
+    }];
+    let limits = ContextLimits {
+        planner: 512,
+        reviewer: 512,
+    };
+    let mut demo = Demo::start_selected(12, limits, scope, &[], &history)
+        .map_err(|error| format!("start: {error:?}"))?;
+    while demo
+        .advance()
+        .map_err(|error| format!("advance: {error:?}"))?
+        .is_some()
+    {}
+    let preview = demo
+        .preview_selected(&[1], &history)
+        .map_err(|error| format!("preview: {error:?}"))?;
+    let reviewer_input = preview.packet().text.clone();
+    if reviewer_input.contains("PRIVATE:") {
+        return Err("private log entered the reviewer packet".into());
+    }
+    demo.handoff_selected(&[1], &history, &preview)
+        .map_err(|error| format!("handoff: {error:?}"))?;
+    let request = demo
+        .request_edit_selected(&[1], &history)
+        .map_err(|error| format!("request: {error:?}"))?;
+    demo.decide(&request, Decision::Deny)
+        .map_err(|error| format!("deny: {error:?}"))?;
+    let exchange = demo.exchange().ok_or("missing exchange")?;
+    Ok(Story {
+        planner_input: exchange.planner_input.to_owned(),
+        proposal: exchange.proposal.to_owned(),
+        reviewer_input,
+        reviewer_reply: exchange.review.reply.clone(),
+        timeline: demo.timeline(),
+    })
+}
 
 impl Render for ZoroPreview {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut timeline = div().flex().flex_col().gap_3();
-        for (speaker, message) in ROWS {
+        for (speaker, message) in [
+            ("You", self.story.planner_input.as_str()),
+            ("Planner · simulated", self.story.proposal.as_str()),
+            ("Reviewer · simulated", self.story.reviewer_reply.as_str()),
+            ("You", "Denied the proposed edit. No file was changed."),
+        ] {
             timeline = timeline.child(
                 div()
                     .p_3()
@@ -50,9 +101,9 @@ impl Render for ZoroPreview {
                 "Show reviewer packet"
             });
         let packet = if self.show_packet {
-            REVIEWER_PACKET
+            self.story.reviewer_input.clone()
         } else {
-            "Reviewer packet hidden"
+            "Reviewer packet hidden".to_owned()
         };
         div()
             .size_full()
@@ -71,6 +122,8 @@ impl Render for ZoroPreview {
 }
 
 fn main() {
+    let story = offline_story().expect("offline story must be valid");
+    assert!(story.timeline.contains("Denied"));
     application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(|cx: &mut App| {
@@ -80,9 +133,34 @@ fn main() {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     ..Default::default()
                 },
-                |_, cx| cx.new(|_| ZoroPreview { show_packet: false }),
+                |_, cx| {
+                    cx.new(|_| ZoroPreview {
+                        show_packet: false,
+                        story,
+                    })
+                },
             )
             .detach_and_log_err(cx);
             cx.activate(true);
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::offline_story;
+
+    #[test]
+    fn view_receives_a_denied_offline_review_without_private_log() {
+        let story = offline_story().unwrap();
+        assert!(
+            story
+                .planner_input
+                .contains("Pinned: preserve the public API.")
+        );
+        assert!(story.reviewer_input.contains(&story.proposal));
+        assert!(story.reviewer_input.contains("Synthetic concurrency note"));
+        assert!(!story.reviewer_input.contains("PRIVATE:"));
+        assert!(story.timeline.contains("PRIVATE:"));
+        assert!(story.timeline.ends_with("Denied"));
+    }
 }

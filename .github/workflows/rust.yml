@@ -49,3 +49,5 @@ jobs:
         run: cargo fmt --manifest-path experiments/gpui-windows/Cargo.toml -- --check
       - name: Compile prototype
         run: cargo check --manifest-path experiments/gpui-windows/Cargo.toml --locked
+      - name: Test offline data shown by prototype
+        run: cargo test --manifest-path experiments/gpui-windows/Cargo.toml --locked
