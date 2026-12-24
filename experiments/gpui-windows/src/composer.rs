@@ -7,10 +7,22 @@ use gpui::{
     App, Bounds, Context, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler,
     FocusHandle, Focusable, GlobalElementId, InteractiveElement, IntoElement, LayoutId, PaintQuad,
     Pixels, Point, Render, Role, ShapedLine, SharedString, Style, Styled, TextRun, UTF16Selection,
-    Window, actions, div, fill, point, prelude::*, px, relative, rgb, size,
+    Window, actions, div, fill, point, prelude::*, px, relative, rgb, rgba, size,
 };
 
-actions!(composer, [Backspace, InsertNewline, Paste]);
+actions!(
+    composer,
+    [
+        Backspace,
+        InsertNewline,
+        Paste,
+        Left,
+        Right,
+        SelectLeft,
+        SelectRight,
+        SelectAll
+    ]
+);
 
 fn utf8_offset(text: &str, utf16: usize) -> usize {
     let mut units = 0;
@@ -23,10 +35,25 @@ fn utf8_offset(text: &str, utf16: usize) -> usize {
     text.len()
 }
 
+fn previous_boundary(text: &str, offset: usize) -> usize {
+    text[..offset]
+        .char_indices()
+        .last()
+        .map_or(0, |(index, _)| index)
+}
+
+fn next_boundary(text: &str, offset: usize) -> usize {
+    text[offset..]
+        .chars()
+        .next()
+        .map_or(text.len(), |ch| offset + ch.len_utf8())
+}
+
 pub struct Composer {
     focus: FocusHandle,
     text: String,
     selection: Range<usize>,
+    selection_reversed: bool,
     marked: Option<Range<usize>>,
 }
 
@@ -36,6 +63,7 @@ impl Composer {
             focus: cx.focus_handle(),
             text: String::new(),
             selection: 0..0,
+            selection_reversed: false,
             marked: None,
         }
     }
@@ -66,6 +94,7 @@ impl Composer {
         self.text.replace_range(range.clone(), value);
         let cursor = range.start + value.len();
         self.selection = cursor..cursor;
+        self.selection_reversed = false;
         self.marked = None;
         window.notify_text_input_changed(&self.focus);
         cx.notify();
@@ -73,10 +102,7 @@ impl Composer {
 
     fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
         let range = if self.selection.is_empty() && self.selection.start > 0 {
-            let previous = self.text[..self.selection.start]
-                .char_indices()
-                .last()
-                .map_or(0, |(index, _)| index);
+            let previous = previous_boundary(&self.text, self.selection.start);
             previous..self.selection.start
         } else {
             self.selection.clone()
@@ -92,6 +118,66 @@ impl Composer {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
             self.replace(self.selection.clone(), &text, window, cx);
         }
+    }
+
+    fn caret(&self) -> usize {
+        if self.selection_reversed {
+            self.selection.start
+        } else {
+            self.selection.end
+        }
+    }
+
+    fn select_to(&mut self, caret: usize, window: &Window, cx: &mut Context<Self>) {
+        let anchor = if self.selection_reversed {
+            self.selection.end
+        } else {
+            self.selection.start
+        };
+        self.selection = anchor.min(caret)..anchor.max(caret);
+        self.selection_reversed = caret < anchor;
+        window.notify_text_selection_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn move_to(&mut self, caret: usize, window: &Window, cx: &mut Context<Self>) {
+        self.selection = caret..caret;
+        self.selection_reversed = false;
+        window.notify_text_selection_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn left(&mut self, _: &Left, window: &mut Window, cx: &mut Context<Self>) {
+        let caret = if self.selection.is_empty() {
+            previous_boundary(&self.text, self.caret())
+        } else {
+            self.selection.start
+        };
+        self.move_to(caret, window, cx);
+    }
+
+    fn right(&mut self, _: &Right, window: &mut Window, cx: &mut Context<Self>) {
+        let caret = if self.selection.is_empty() {
+            next_boundary(&self.text, self.caret())
+        } else {
+            self.selection.end
+        };
+        self.move_to(caret, window, cx);
+    }
+
+    fn select_left(&mut self, _: &SelectLeft, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_to(previous_boundary(&self.text, self.caret()), window, cx);
+    }
+
+    fn select_right(&mut self, _: &SelectRight, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_to(next_boundary(&self.text, self.caret()), window, cx);
+    }
+
+    fn select_all(&mut self, _: &SelectAll, window: &mut Window, cx: &mut Context<Self>) {
+        self.selection = 0..self.text.len();
+        self.selection_reversed = false;
+        window.notify_text_selection_changed(&self.focus);
+        cx.notify();
     }
 }
 
@@ -122,7 +208,7 @@ impl EntityInputHandler for Composer {
     ) -> Option<UTF16Selection> {
         Some(UTF16Selection {
             range: self.range_to_utf16(self.selection.clone()),
-            reversed: false,
+            reversed: self.selection_reversed,
         })
     }
 
@@ -133,6 +219,7 @@ impl EntityInputHandler for Composer {
         cx: &mut Context<Self>,
     ) {
         self.selection = self.range_from_utf16(range);
+        self.selection_reversed = false;
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
     }
@@ -188,6 +275,7 @@ impl EntityInputHandler for Composer {
             self.selection = self.range_from_utf16(
                 base + selected.start.min(length)..base + selected.end.min(length),
             );
+            self.selection_reversed = false;
         }
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
@@ -219,6 +307,7 @@ struct ComposerElement {
 
 struct Prepaint {
     lines: Vec<ShapedLine>,
+    selection: Vec<PaintQuad>,
     cursor: Option<PaintQuad>,
 }
 
@@ -280,7 +369,32 @@ impl Element for ComposerElement {
                     .shape_line(text, font_size, &[run], None)
             })
             .collect::<Vec<_>>();
-        let before = &composer.text[..composer.selection.end];
+        let mut selection = Vec::new();
+        if !composer.selection.is_empty() {
+            let mut line_start = 0;
+            for (row, line) in lines.iter().take(3).enumerate() {
+                let line_end = line_start + line.text.len();
+                let start = composer.selection.start.max(line_start).min(line_end);
+                let end = composer.selection.end.max(line_start).min(line_end);
+                if start < end {
+                    selection.push(fill(
+                        Bounds::from_corners(
+                            point(
+                                bounds.left() + line.x_for_index(start - line_start),
+                                bounds.top() + window.line_height() * row as f32,
+                            ),
+                            point(
+                                bounds.left() + line.x_for_index(end - line_start),
+                                bounds.top() + window.line_height() * (row + 1) as f32,
+                            ),
+                        ),
+                        rgba(0x5588ff55),
+                    ));
+                }
+                line_start = line_end + 1;
+            }
+        }
+        let before = &composer.text[..composer.caret()];
         let row = before.bytes().filter(|byte| *byte == b'\n').count().min(2);
         let column = before
             .rsplit('\n')
@@ -288,7 +402,7 @@ impl Element for ComposerElement {
             .unwrap_or("")
             .len()
             .min(lines[row].text.len());
-        let cursor = if composer.focus.is_focused(window) {
+        let cursor = if composer.focus.is_focused(window) && composer.selection.is_empty() {
             Some(fill(
                 Bounds::new(
                     point(
@@ -302,7 +416,11 @@ impl Element for ComposerElement {
         } else {
             None
         };
-        Prepaint { lines, cursor }
+        Prepaint {
+            lines,
+            selection,
+            cursor,
+        }
     }
 
     fn paint(
@@ -321,6 +439,9 @@ impl Element for ComposerElement {
             ElementInputHandler::new(bounds, self.composer.clone()),
             cx,
         );
+        for selected in prepaint.selection.drain(..) {
+            window.paint_quad(selected);
+        }
         for (index, line) in prepaint.lines.iter().take(3).enumerate() {
             line.paint(
                 point(
@@ -358,6 +479,11 @@ impl Render for Composer {
             .on_action(cx.listener(Self::backspace))
             .on_action(cx.listener(Self::newline))
             .on_action(cx.listener(Self::paste))
+            .on_action(cx.listener(Self::left))
+            .on_action(cx.listener(Self::right))
+            .on_action(cx.listener(Self::select_left))
+            .on_action(cx.listener(Self::select_right))
+            .on_action(cx.listener(Self::select_all))
             .p_2()
             .bg(rgb(0x252b38))
             .text_color(rgb(0xf5f5f7))
@@ -369,7 +495,7 @@ impl Render for Composer {
 
 #[cfg(test)]
 mod tests {
-    use super::utf8_offset;
+    use super::{next_boundary, previous_boundary, utf8_offset};
 
     #[test]
     fn utf16_offsets_preserve_non_ascii_boundaries() {
@@ -378,5 +504,12 @@ mod tests {
         assert_eq!(utf8_offset(text, 2), 1);
         assert_eq!(utf8_offset(text, 3), 5);
         assert_eq!(utf8_offset(text, 4), 7);
+    }
+
+    #[test]
+    fn arrow_boundaries_do_not_split_an_emoji() {
+        let text = "a😀ñ";
+        assert_eq!(previous_boundary(text, 5), 1);
+        assert_eq!(next_boundary(text, 1), 5);
     }
 }

@@ -194,6 +194,11 @@ fn main() {
                 KeyBinding::new("enter", composer::InsertNewline, Some("ZoroComposer")),
                 KeyBinding::new("backspace", composer::Backspace, Some("ZoroComposer")),
                 KeyBinding::new("ctrl-v", composer::Paste, Some("ZoroComposer")),
+                KeyBinding::new("left", composer::Left, Some("ZoroComposer")),
+                KeyBinding::new("right", composer::Right, Some("ZoroComposer")),
+                KeyBinding::new("shift-left", composer::SelectLeft, Some("ZoroComposer")),
+                KeyBinding::new("shift-right", composer::SelectRight, Some("ZoroComposer")),
+                KeyBinding::new("ctrl-a", composer::SelectAll, Some("ZoroComposer")),
             ]);
             let bounds = Bounds::centered(None, size(px(800.0), px(600.0)), cx);
             cx.open_window(
