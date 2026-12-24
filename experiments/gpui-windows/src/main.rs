@@ -76,14 +76,20 @@ fn offline_story() -> Result<Story, String> {
 impl Render for ZoroPreview {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut timeline = div().flex().flex_col().gap_3();
-        for (speaker, message) in [
+        for (index, (speaker, message)) in [
             ("You", self.story.planner_input.as_str()),
             ("Planner · simulated", self.story.proposal.as_str()),
             ("Reviewer · simulated", self.story.reviewer_reply.as_str()),
             ("You", "Denied the proposed edit. No file was changed."),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             timeline = timeline.child(
                 div()
+                    .id(index)
+                    .role(Role::Paragraph)
+                    .aria_label(format!("{speaker}: {message}"))
                     .p_3()
                     .bg(rgb(0x252b38))
                     .child(format!("{speaker}\n{message}")),
@@ -95,7 +101,11 @@ impl Render for ZoroPreview {
             .focusable()
             .tab_stop(true)
             .role(Role::Switch)
-            .aria_label("Show reviewer packet")
+            .aria_label(if self.show_packet {
+                "Hide reviewer packet"
+            } else {
+                "Show reviewer packet"
+            })
             .aria_toggled(if self.show_packet {
                 Toggled::True
             } else {
@@ -139,7 +149,13 @@ impl Render for ZoroPreview {
             .child("Zoro · Offline simulation")
             .child(timeline)
             .child(toggle)
-            .child(packet)
+            .child(
+                div()
+                    .id("reviewer-packet")
+                    .role(Role::Paragraph)
+                    .aria_label(packet.clone())
+                    .child(packet),
+            )
             .child("Decision · Denied")
     }
 }
