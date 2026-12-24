@@ -10,3 +10,5 @@ This crate is isolated from the Zoro workspace. It has no AI provider, credentia
 - Keyboard input, IME, Narrator, text editing, Markdown, 10,000 variable-height rows and release-build performance remain untested.
 
 The next experiment should display the offline transcript and verify a visible window interactively. Record the Windows build, GPU driver, scale and focus behavior before making a framework decision.
+
+The current view also has a clickable control that toggles a fixed synthetic reviewer packet. It compiles locally. Keyboard activation, screen reader semantics and visible behavior have not been observed. The displayed packet is a fixture string and is not yet loaded from `zoro-core`.
